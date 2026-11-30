@@ -1,0 +1,220 @@
+# CLAUDE.md — Fuel to Heal
+
+This file is read by Claude Code at the start of every session. It describes the app, the rules for working on it, and the current build plan. It contains no personal health information and must stay that way.
+
+## What this app is
+
+Fuel to Heal is a personal, offline iPhone web app (a PWA) for one user. Each day it plans meals around the user's training schedule and how they feel. Every suggestion includes a portion in hand sizes, a one-line "why", and a pairing tip. It also teaches: the user can tap for "learn more" cards and see weekly patterns.
+
+It is **not** a calorie tracker, a training plan, or medical advice.
+
+## Working with the user
+
+- The user is new to coding and doesn't read code. After every change, explain in plain English what changed and why. Use an analogy when it helps.
+- Build one feature per session. Keep changes small.
+- Commit after every working step, with a clear message. Commits are the user's save points.
+- Ask before deleting files, renaming folders, adding a dependency, or making large refactors.
+- Content and advice live in the `data/` files. Prefer editing data over editing code. Change code only when a new kind of rule or screen is needed.
+- When something is ambiguous, ask one short question instead of guessing.
+
+## Privacy rules (non-negotiable)
+
+Treat this repository as if it could become public at any time.
+
+1. **Health data stays on the phone.** Check-ins, meal checks, body checks, notes, and settings are saved only in the phone's IndexedDB. They are never written to repository files.
+2. **No network calls.** Keep this Content Security Policy in `index.html` and never weaken it:
+   `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'">`
+3. **No outside services.** No analytics, ads, trackers, accounts, logins, CDNs, web fonts, or third-party scripts.
+4. **No personal details in any file.** Code, data files, comments, research briefs, and commit messages refer to "the user" generically. Data notes are written neutrally (for example "keep portion small at breakfast", not a personal symptom).
+5. **Exports can't be committed.** `.gitignore` must include `*export*.json` and `exports/`.
+6. **Fake data only.** Tests and samples use made-up check-ins. Never ask for, or accept, a real export file.
+7. **No upload code.** Never add code that sends, syncs, or backs up data anywhere. Export is a file the user saves manually.
+8. **Check before every commit.** List the files about to be committed and confirm none contain personal information, real data, or export files. Also confirm the app version was bumped if any app or data file changed (see "App version and updates"). The repository is public: anything committed stays visible in its history even if deleted later.
+9. **Neutral wording in the UI and data.** Labels describe general features (for example "Joint pain", "Stomach"), never a specific person's conditions.
+10. If a request would break any of these rules, say so and suggest a safe alternative.
+
+## Tech stack
+
+- Plain HTML, CSS, and JavaScript. No framework, no build step, and no npm packages at runtime.
+- Storage: IndexedDB for daily records; a small settings object can live there too.
+- Installable and offline: `manifest.json` plus `service-worker.js`, which caches all app files and `data/*.json`.
+- Hosting: GitHub Pages, deployed from the `main` branch, root folder. The repository is public for now (it may become private later with GitHub Pro; nothing else changes).
+- GitHub Pages serves the app from a sub-path (`https://<username>.github.io/<repo-name>/`). Use **relative paths everywhere**: links, scripts, `data/*.json` fetches, the manifest's `start_url` and `scope` (`"./"`), and the service worker registration and cache list. Never use paths that start with `/`.
+- Target: iPhone Safari, added to the home screen. Design for a phone-width screen with large tap targets. Every check-in input is a tap; never require typing, except for optional notes.
+
+## App version and updates
+
+The service worker keeps a cached copy of the app on the phone. Without a version change, the phone can keep showing an old copy after a push. Build this on Day 1 and keep it working:
+
+- **One version number, in one place:** a constant at the top of `service-worker.js`, for example `const APP_VERSION = "0.7.2";`. Format: `0.<build day>.<change number>`. Set `1.0.0` at the end of Day 14.
+- **Bump it in every commit that changes any app file or `data/*.json`.** Changing the service worker file is what makes the browser fetch the update.
+- Name the cache with the version (for example `fuel-to-heal-0.7.2`). On `activate`, delete every cache with a different name.
+- Use `skipWaiting()` and `clients.claim()`. In the page, listen for `controllerchange` and reload once, with a guard so it can never loop.
+- Call `registration.update()` when the app becomes visible again (`visibilitychange`), because a home-screen app can resume without a fresh page load.
+- Show the running version in small text on Day 1's page, and on the Settings screen from Day 3 (get it from the service worker with `postMessage` so the number isn't duplicated).
+- Tell the user that GitHub Pages can take a few minutes to serve new files, so they may need to close and reopen the app once or twice.
+
+## File layout
+
+```
+index.html            screens (single page, sections shown and hidden)
+style.css             look and layout
+app.js                plan engine: builds the day from check-in + rules + meals + foods
+db.js                 IndexedDB helpers (save/load day records, settings, export/import)
+manifest.json         install info and icon
+service-worker.js     offline caching and APP_VERSION
+tests.html            runs the test days with fake data; shows pass/fail (not linked from the app)
+data/foods.json       foods and drinks with tags, portions, seasons, sources
+data/meals.json       ~20 meal templates with pairing tips
+data/rules.json       safety checks and rules, each with a group
+data/week.json        default weekly training template
+data/cards.json       learn-more cards
+research/             plain-English research briefs (no personal data)
+.claude/skills/research-nutrition/SKILL.md
+.gitignore
+CLAUDE.md
+```
+
+## Data shapes
+
+Every food, meal, rule, and card carries its evidence: `sources` (URLs), `evidence` (`strong` / `moderate` / `promising`), `studiedInWomen` (`yes` / `mixed` / `no`), and `lastChecked` (date).
+
+**Food** (`data/foods.json`)
+```json
+{
+  "id": "sardines-canned",
+  "name": "Canned sardines",
+  "tags": ["iron-strong", "omega-3", "protein", "portable", "salty"],
+  "slots": ["lunch", "snack"],
+  "portion": { "unit": "palm", "amount": 1, "household": "1 tin, about 3 oz" },
+  "inSeason": "all",
+  "forms": ["canned"],
+  "note": "Iron and omega-3 in one",
+  "sources": ["https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"],
+  "evidence": "strong",
+  "studiedInWomen": "yes",
+  "lastChecked": "2026-11-30"
+}
+```
+Tags: `iron-strong`, `iron-plant`, `vitamin-c`, `carb`, `fast-carb`, `protein`, `omega-3`, `collagen`, `fermented`, `fluid`, `salty`, `gut-gentle`, `portable`, `high-fiber`, `high-fat`, `spicy`, `iron-blocker`, `alcohol`.
+Portion units: `palm` (protein), `cupped-hand` (carbs), `fist` (vegetables), `thumb` (fats). Hand portions are a practical estimating tool, not a measurement: always phrase them as "at least," never as a target. `inSeason` is `"all"` or a list of month numbers for the region set in Settings; an entry may add `"verify": true` when its months still need a source.
+
+**Meal** (`data/meals.json`)
+```json
+{
+  "id": "beef-bean-chili",
+  "name": "Beef and bean chili with canned tomatoes",
+  "slot": "lunch",
+  "foods": ["beef-lean", "beans", "tomatoes-canned"],
+  "portionsByDayType": { "noRun": "1 palm, 1 cupped hand", "easy": "1 palm, 1-2 cupped hands", "hard": "1-1.5 palms, 2-3 cupped hands" },
+  "inSeason": "all",
+  "pairingTip": "Meat plus beans plus tomatoes: heme iron, plant iron, and vitamin C together.",
+  "cardId": "iron-pairing"
+}
+```
+A meal's tags are the combined tags of its foods.
+
+**Rule** (`data/rules.json`)
+```json
+{
+  "id": "R2",
+  "group": "training",
+  "when": { "trainingDay": true },
+  "prioritize": [{ "tag": "iron-strong", "placement": "before-training-or-6h-after" }],
+  "avoid": [{ "tag": "iron-strong", "window": "0-6h-after-training" }],
+  "why": "Your body absorbs less iron for a few hours after training.",
+  "sources": ["..."], "evidence": "moderate", "studiedInWomen": "mixed", "lastChecked": "2026-11-30"
+}
+```
+`group` is one of `safety`, `slot`, `body`, `training`, `daily`. A rule with both a timing part and a food part (dinner first) is stored as two entries, one `slot` and one `training`. Within a group, the order of rules in the file is their priority (first wins).
+
+**Day record** (IndexedDB, never a file)
+```json
+{
+  "date": "2026-12-01",
+  "checkin": { "workDay": true, "run": "easy", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first", "feelings": ["low-energy"], "jointPain": 1, "period": false },
+  "plan": {
+    "slots": [{ "slot": "lunch", "time": "12:00", "mealId": "beef-bean-chili", "whyRuleId": "R1" }],
+    "skipped": [{ "ruleId": "R16", "tag": "fermented", "reason": "avoided by R10" }]
+  },
+  "mealCheck": [{ "slot": "lunch", "status": "ate", "actual": null }],
+  "body": { "training": "ok", "energy": "steady", "stomach": "calm", "hunger": "satisfied", "note": "" }
+}
+```
+
+## How a day's plan is built
+
+Build this as **one function**, for example `buildPlan(date, checkin, fromTime)`. The morning plan, the mid-day re-check (rest of today only), and Tomorrow all call it with different inputs.
+
+1. **Safety checks** run first (from saved history). If one fires, show a "see a doctor" or "talk to your physio" note **above** the plan. The plan still shows underneath.
+2. **Slot rules set the slots.** Training day: breakfast, mid-morning snack, lunch, pre-training snack (2–3 h before), optional top-up (30–60 min before), and recovery meal after. "Dinner first" evenings: dinner becomes the pre-training meal (at least 2 h before a hard run, 1.5 h before an easy one), followed by a recovery snack. No-run day: breakfast, snack, lunch, snack, dinner. Slots are placed relative to training time, never at fixed clock times. Cancelled training removes the top-up and turns the pre-training snack into a normal snack; moved training shifts all training slots.
+3. **Collect active rules.** Each active `body`, `training`, and `daily` rule adds "prioritize" and "avoid" tags to particular slots, remembering which rule and group each came from.
+4. **Fill each slot** with a meal (or 1–2 foods for snacks) that is in season, passes the pairing check, skips disliked foods, and isn't yesterday's item. Apply the rule priority:
+   - **a. Try for everything first.** Look for a candidate with every prioritized tag and no avoided tag. If one exists, use it; no rule loses.
+   - **b. Avoid always wins.** A tag that is avoided in a slot is never added there, even if another rule prioritizes it. Remove those prioritize requests and record them as skipped.
+   - **c. Drop by group.** If nothing fits, drop prioritize requests one at a time, lowest group first: `daily`, then `training`, then `body`. Within a group, drop the rule listed last in `rules.json` first. Retry after each drop. Never drop an avoid.
+   - **d. Fallback.** If nothing fits even with every prioritize request dropped, use water plus a `gut-gentle` carb that breaks no avoid rule, and show "No perfect match: worth adding a food." List these cases in `tests.html` so the user can add foods.
+5. **Pairing check:** flag any `iron-blocker` in the same meal as, or within 1 hour after, the day's iron meal. Show a tip, never a warning.
+6. **Portions** come from the day type: hand sizes plus a household amount. Always phrase them as "at least." Never show calories or daily totals.
+7. **The "why" line.** Every slot shows exactly one plain-English "why," copied from the `why` field of the highest-priority rule that shaped that slot: safety, then body, then training, then daily; within a group, the rule listed first in `rules.json`. A slot that only got a fallback food shows the fallback note instead. Never leave a slot without a "why."
+8. **Save and explain.** Store each slot's meal, its `whyRuleId`, and every skipped request in the day record. Today shows one short "Skipped today" line naming the food and the reason, for example "Skipped today: fermented food (stomach unsettled)."
+
+An analogy for the priority: the rules are referees. Safety speaks first. A "no" from any referee beats a "please add" from another. When two want different things added and only one fits, the senior group wins. But first, look for an option that keeps every referee happy.
+
+`data/rules.json` is the source of truth for the specific rules: 3 safety checks (S1–S3) and 18 rules (R1–R18). They are written on Day 2 from the tables the user provides.
+
+## Screens
+
+Today (home: safety note, meals, "Skipped today" line) · Check-in (morning and mid-day) · Week (move, skip, or add sessions; "just this week or change my template?") · Tomorrow (plan and work pack list) · Evening note (body check + meal check) · Learn (cards; weekly "worth noticing" patterns) · Settings (weekly template, default training time, region, disliked foods, export/import, app version).
+
+Supplements are **not** part of version 1. Do not build supplement settings, scheduling, buy lists, or reminders.
+
+## Check-in inputs (all taps)
+
+| Input | Options | When |
+| --- | --- | --- |
+| Work day | Yes / No | Morning (prefilled), night before |
+| Run today | None, Easy, Hard, Long (+ rough length) | Morning (prefilled), night before |
+| Strength today | Heavy strength, Light strength, Stretch | Morning (prefilled), night before |
+| Training start time | Time picker, default 6:30pm | Morning (prefilled) |
+| Evening order | Snack first, or Dinner first | Morning, mid-day |
+| How I feel | Any of: Light-headed, Low energy, Sore muscles, Slept badly, Stomach unsettled, Feeling good | Morning, mid-day |
+| Joint pain | 0 to 5 | Morning |
+| Period today | Yes / No | Morning |
+| Plan changed | Training moved (new time), Training cancelled | Mid-day |
+| Meal check | Per slot: Ate it, Swapped (pick what), Skipped | After meals or in the evening |
+| Body check | Training: Rough / OK / Strong. Energy: low / steady / high. Stomach: calm / unsettled / urgent. Hunger: often hungry / satisfied / too full. Optional note | Evening |
+
+Long runs under about 60 minutes use easy-day portions plus a top-up. Hard runs and long runs over 60 minutes use hard-day portions. Fueling during the run starts above about 75 minutes.
+
+## Two-week build plan
+
+1. **Day 1 — Setup and version number.** Public GitHub repository, GitHub Pages turned on, a blank page installable to the home screen with relative paths, the CSP tag, `.gitignore`, `manifest.json`, and `service-worker.js` with `APP_VERSION` and the update-and-reload behavior. Show the version in small text on the page. Done when the home-screen icon opens the page full-screen showing v0.1.0, and after bumping to v0.1.1 and pushing, reopening the app shows v0.1.1.
+2. **Day 2 — Data.** `foods.json`, `rules.json` (with groups), `meals.json`, `week.json` from the user's prepared tables, rewritten neutrally. Add the research skill. Done when every entry has a portion and at least one source.
+3. **Days 3–4 — Settings and Week.** Template, Week screen, region, default training time, disliked foods, export/import buttons (wired up fully on Day 12), app version. Done when settings survive closing the app.
+4. **Days 5–6 — Morning check-in.** Tap-only, prefilled from the template. Done when a check-in takes under 30 seconds and is saved.
+5. **Day 7 — Plan engine 1: the timeline.** `buildPlan(date, checkin, fromTime)` returns slots and times only (steps 1–2 above). Done when the test days, a cancelled session, and a 10am day-off run show the right slots at the right times.
+6. **Day 8 — Plan engine 2: filling slots and the "why".** Steps 3, 4, 6, 7, and 8: rules as tags, the rule priority, portions, the one-line "why" on every slot, and the skipped list. Done when every test day, including the conflict days, produces a sensible plan with the expected winner, and every slot on Today shows a "why".
+7. **Day 9 — Plan engine 3: polish and proof.** Season swaps, the pairing check (step 5), rotation, and `tests.html` running every test day with pass/fail, including a check that no slot is missing a "why". Done when every test passes and a fake week of check-ins shows varied plans.
+8. **Day 10 — Mid-day re-check and Tomorrow.** Both call `buildPlan` with different inputs. The re-check changes only the rest of today; Tomorrow shows the plan and a work-day pack list. Done when tapping "Light-headed" at 2pm makes the desk snack and top-up required without changing earlier meals, and the pack list shows tomorrow's breakfast, desk snack, and lunch.
+9. **Day 11 — Evening note.** Body check, meal check, safety checks S1–S3. Done when fake history with 5 light-headed days shows the doctor note above the plan.
+10. **Day 12 — Backup, offline, then learn-more cards, in that order.** Build and test export and import first, then confirm the app works in airplane mode, and only then add tap-to-open cards from `data/cards.json`. If the session runs long, stop after offline works and tell the user; cards move to Day 13. Done when export → delete → import restores everything, the app opens offline, and tapping a meal opens its card.
+11. **Days 13–14 — Live with it.** Finish the cards first if they slipped. Then fix the user's top three annoyances. No new features. Set `APP_VERSION` to `1.0.0`.
+
+Version 1 is full. New ideas go to version 1.5 (lessons library, experiments, weekly patterns) or version 2.
+
+## Test days (fake data)
+
+- Monday, dinner first at 5:30pm, easy run 7:30pm, heavy strength: iron lunch from microwaved leftovers with vitamin C; yogurt snack well after lunch; gut-gentle early dinner; recovery snack after; optional gelatin about 1 h before strength.
+- Wednesday, hard run 6:30pm, light-headed in the morning: carb + fluid + salty breakfast; iron lunch; pre-training snack about 4pm; top-up about 5:45pm; recovery dinner.
+- Thursday, no run, heavy strength, period: iron-strong food at two meals plus vitamin C; no top-up.
+- Friday night before a Saturday long run: low-fiber carb dinner, no alcohol; quick-carb breakfast on the pack list.
+- Conflict — Tuesday, no run, heavy strength, period, stomach unsettled: no fermented food (avoid wins) and a "Skipped today" line; gentle iron meals; no beans or lentils; if no gentle iron meal fits a second slot, that request is skipped with a note.
+- Conflict — Wednesday, hard run 6:30pm, light-headed and stomach unsettled: pre-training snack satisfies every rule (for example pretzels and water), so nothing is skipped; no fermented or high-fiber food before the run.
+- Conflict — Friday, training cancelled at 2pm, light-headed: no top-up slot; the next snack still gets carb + fluid + salty; earlier meals unchanged.
+
+## Safety behavior in the app
+
+- Safety checks: light-headed on 5 of the last 7 days → doctor note; joint pain 4–5 → physio note; no period logged for 90 days → doctor note. Notes appear above the plan; the plan stays visible.
+- Never suggest supplements. Supplements are not part of version 1.
+- Patterns need at least 5 days with and 5 days without a factor, list other factors that differed, and are worded as "worth noticing," never as proof.
