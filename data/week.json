@@ -1,0 +1,9 @@
+{
+  "mon": { "workDay": true, "run": "easy", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first" },
+  "tue": { "workDay": true, "run": "none", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first" },
+  "wed": { "workDay": true, "run": "easy", "strength": "light", "start": "18:30", "eveningOrder": "snack-first" },
+  "thu": { "workDay": true, "run": "none", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first" },
+  "fri": { "workDay": true, "run": "easy", "strength": "light", "start": "18:30", "eveningOrder": "snack-first" },
+  "sat": { "workDay": false, "run": "long", "strength": "stretch", "start": "09:00", "eveningOrder": "snack-first" },
+  "sun": { "workDay": false, "run": "none", "strength": "stretch", "start": "09:00", "eveningOrder": "snack-first" }
+}

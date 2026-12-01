@@ -1,4 +1,4 @@
-const APP_VERSION = "0.1.1";
+const APP_VERSION = "0.2.2";
 const CACHE_NAME = "fuel-to-heal-" + APP_VERSION;
 
 const APP_FILES = [
@@ -10,6 +10,10 @@ const APP_FILES = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
+  "./data/foods.json",
+  "./data/meals.json",
+  "./data/rules.json",
+  "./data/week.json",
 ];
 
 self.addEventListener("install", (event) => {

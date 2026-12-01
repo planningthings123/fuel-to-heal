@@ -1,0 +1,192 @@
+[
+  {
+    "id": "cereal-banana",
+    "name": "Fortified cereal with banana",
+    "slots": ["breakfast"],
+    "foods": ["fortified-cereal", "banana"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand cereal, 1 cupped hand banana", "easy": "at least 1 cupped hand cereal, 1 cupped hand banana", "hard": "at least 1.5 cupped hands cereal, 1-2 cupped hands banana" },
+    "inSeason": "all",
+    "pairingTip": "Banana's quick carbs sit on top of the cereal's iron — a light breakfast that's also an iron option."
+  },
+  {
+    "id": "toast-egg",
+    "name": "Toast with boiled egg",
+    "slots": ["breakfast"],
+    "foods": ["toast-bagel-jam", "eggs-boiled"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand toast, 1 palm egg", "easy": "at least 1 cupped hand toast, 1 palm egg", "hard": "at least 1.5 cupped hands toast, 1 palm egg" },
+    "inSeason": "all",
+    "pairingTip": "A light, lower-fat start — carbs and a little protein without weighing you down."
+  },
+  {
+    "id": "yogurt-mandarin",
+    "name": "Yogurt with mandarin",
+    "slots": ["breakfast"],
+    "foods": ["greek-yogurt", "mandarins"],
+    "portionsByDayType": { "noRun": "at least 1 palm yogurt, 1 cupped hand mandarin", "easy": "at least 1 palm yogurt, 1 cupped hand mandarin", "hard": "at least 1 palm yogurt, 1-2 cupped hands mandarin" },
+    "inSeason": [11, 12, 1, 2, 3, 4, 5],
+    "pairingTip": "Keep this one away from your iron meal — the calcium in yogurt can get in the way of iron absorption."
+  },
+  {
+    "id": "rice-egg-bowl",
+    "name": "Rice and egg bowl",
+    "slots": ["breakfast", "dinner"],
+    "foods": ["rice-white", "eggs-boiled"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand rice, 1 palm egg", "easy": "at least 1 cupped hand rice, 1 palm egg", "hard": "at least 1.5 cupped hands rice, 1 palm egg" },
+    "inSeason": "all",
+    "pairingTip": "Light and easy to digest — works well as a small breakfast or an early dinner before training."
+  },
+  {
+    "id": "sardines-rice-mandarin-bowl",
+    "name": "Sardines and rice bowl with mandarin",
+    "slots": ["lunch"],
+    "foods": ["sardines-canned", "rice-white", "mandarins"],
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand rice, 1 cupped hand mandarin", "easy": "at least 1 palm, 1-2 cupped hands rice, 1 cupped hand mandarin", "hard": "at least 1-1.5 palms, 2-3 cupped hands rice, 1 cupped hand mandarin" },
+    "inSeason": [11, 12, 1, 2, 3, 4, 5],
+    "pairingTip": "Vitamin C from the mandarin helps your body use the iron in the sardines — and nothing here is rough on the stomach."
+  },
+  {
+    "id": "chicken-bean-tomato-bowl",
+    "name": "Chicken and bean bowl with tomatoes",
+    "slots": ["lunch", "dinner"],
+    "foods": ["chicken", "beans-canned", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand beans", "easy": "at least 1 palm, 1-2 cupped hands beans", "hard": "at least 1-1.5 palms, 2-3 cupped hands beans" },
+    "inSeason": "all",
+    "pairingTip": "Tomatoes bring vitamin C and a little plant iron on top of the beans'."
+  },
+  {
+    "id": "beef-bean-chili",
+    "name": "Beef and bean chili with canned tomatoes",
+    "slots": ["lunch"],
+    "foods": ["beef-lean", "beans-canned", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "1 palm, 1 cupped hand", "easy": "1 palm, 1-2 cupped hands", "hard": "1-1.5 palms, 2-3 cupped hands" },
+    "inSeason": "all",
+    "pairingTip": "Meat plus beans plus tomatoes: heme iron, plant iron, and vitamin C together.",
+    "cardId": "iron-pairing"
+  },
+  {
+    "id": "chicken-rice-broccoli-bowl",
+    "name": "Chicken and rice bowl with broccoli",
+    "slots": ["lunch"],
+    "foods": ["chicken", "rice-white", "broccoli"],
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand rice, 1 fist broccoli", "easy": "at least 1 palm, 1-2 cupped hands rice, 1 fist broccoli", "hard": "at least 1-1.5 palms, 2-3 cupped hands rice, 1 fist broccoli" },
+    "inSeason": "all",
+    "pairingTip": "A non-iron lunch for variety — good alongside an iron-strong meal elsewhere in the day."
+  },
+  {
+    "id": "rice-bean-tomato-bowl",
+    "name": "Rice and bean bowl with tomatoes",
+    "slots": ["lunch"],
+    "foods": ["rice-white", "beans-canned", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand rice, 1 cupped hand beans", "easy": "at least 1 cupped hand rice, 1-2 cupped hands beans", "hard": "at least 1.5 cupped hands rice, 2-3 cupped hands beans" },
+    "inSeason": "all",
+    "pairingTip": "Plant iron from the beans, with tomatoes' vitamin C to help absorb it."
+  },
+  {
+    "id": "beef-rice-tomatoes-bowl",
+    "name": "Beef and rice bowl with tomatoes",
+    "slots": ["lunch", "dinner"],
+    "foods": ["beef-lean", "rice-white", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand rice, 1 fist tomatoes", "easy": "at least 1 palm, 1-2 cupped hands rice, 1 fist tomatoes", "hard": "at least 1-1.5 palms, 2-3 cupped hands rice, 1 fist tomatoes" },
+    "inSeason": "all",
+    "pairingTip": "A low-fibre way to get iron in at lunch or dinner — the tomatoes' vitamin C helps your body use it, and nothing here is rough on the stomach."
+  },
+  {
+    "id": "chicken-rice-bowl",
+    "name": "Chicken and rice bowl",
+    "slots": ["dinner"],
+    "foods": ["chicken", "rice-white"],
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand", "easy": "at least 1 palm, 1-2 cupped hands", "hard": "at least 1-1.5 palms, 2-3 cupped hands" },
+    "inSeason": "all",
+    "pairingTip": "A plain, low-fibre protein-and-carb dinner — good whether it comes before or after training."
+  },
+  {
+    "id": "pretzels-water-snack",
+    "name": "Pretzels and water",
+    "slots": ["snack"],
+    "foods": ["pretzels", "water"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand pretzels", "easy": "at least 1 cupped hand pretzels", "hard": "at least 1-1.5 cupped hands pretzels" },
+    "inSeason": "all",
+    "pairingTip": "Salty, low-fat, and easy to digest — good for a desk snack or right before training."
+  },
+  {
+    "id": "yogurt-raisins-snack",
+    "name": "Yogurt with raisins",
+    "slots": ["snack"],
+    "foods": ["greek-yogurt", "raisins-apricots"],
+    "portionsByDayType": { "noRun": "at least 1 palm yogurt, 1 cupped hand raisins", "easy": "at least 1 palm yogurt, 1 cupped hand raisins", "hard": "at least 1 palm yogurt, 1-1.5 cupped hands raisins" },
+    "inSeason": "all",
+    "pairingTip": "A protein-and-fruit snack, good on its own any time of day."
+  },
+  {
+    "id": "rice-cakes-honey-topup",
+    "name": "Rice cakes with honey, and water",
+    "slots": ["snack"],
+    "foods": ["rice-cakes-honey", "water"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand", "easy": "at least 1 cupped hand", "hard": "at least 1-1.5 cupped hands" },
+    "inSeason": "all",
+    "pairingTip": "Fast carbs and fluid in one — easy right before you head out."
+  },
+  {
+    "id": "yogurt-banana-recovery",
+    "name": "Yogurt with banana",
+    "slots": ["snack"],
+    "foods": ["greek-yogurt", "banana"],
+    "portionsByDayType": { "noRun": "at least 1 palm yogurt, 1 cupped hand banana", "easy": "at least 1 palm yogurt, 1 cupped hand banana", "hard": "at least 1 palm yogurt, 1-2 cupped hands banana" },
+    "inSeason": "all",
+    "pairingTip": "A quick protein-and-carb combo for right after training, when a full meal can wait."
+  },
+  {
+    "id": "egg-toast-tomato-recovery",
+    "name": "Egg and toast with tomatoes",
+    "slots": ["snack"],
+    "foods": ["eggs-boiled", "toast-bagel-jam", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "at least 1 palm egg, 1 cupped hand toast", "easy": "at least 1 palm egg, 1 cupped hand toast", "hard": "at least 1 palm egg, 1-1.5 cupped hands toast" },
+    "inSeason": "all",
+    "pairingTip": "A simple protein-and-carb recovery plate that's easy on the stomach."
+  },
+  {
+    "id": "sardines-toast-kiwi",
+    "name": "Sardines on toast with kiwi",
+    "slots": ["lunch", "snack"],
+    "foods": ["sardines-canned", "toast-bagel-jam", "kiwi"],
+    "portionsByDayType": { "noRun": "at least 1 palm sardines, 1 cupped hand toast, 1 cupped hand kiwi", "easy": "at least 1 palm sardines, 1 cupped hand toast, 1 cupped hand kiwi", "hard": "at least 1-1.5 palms sardines, 1.5 cupped hands toast, 1-2 cupped hands kiwi" },
+    "inSeason": [10, 11, 12, 1, 2, 3, 4, 5],
+    "pairingTip": "Vitamin C from the kiwi helps your body use the iron in the sardines — and nothing here is rough on the stomach."
+  },
+  {
+    "id": "pretzels-turkey-snack",
+    "name": "Pretzels and turkey slices",
+    "slots": ["pre-training", "snack"],
+    "foods": ["pretzels", "turkey-slices"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand pretzels, 1 palm turkey", "easy": "at least 1 cupped hand pretzels, 1 palm turkey", "hard": "at least 1-1.5 cupped hands pretzels, 1 palm turkey" },
+    "inSeason": "all",
+    "pairingTip": "Carbs and protein together, easy on the stomach before a session."
+  },
+  {
+    "id": "milk-banana-recovery",
+    "name": "Milk and a banana",
+    "slots": ["recovery", "snack"],
+    "foods": ["milk", "banana"],
+    "portionsByDayType": { "noRun": "at least 1 cup milk, 1 cupped hand banana", "easy": "at least 1 cup milk, 1 cupped hand banana", "hard": "at least 1 cup milk, 1-2 cupped hands banana" },
+    "inSeason": "all",
+    "pairingTip": "A quick protein-and-carb combo for right after training, when a full meal can wait."
+  },
+  {
+    "id": "pasta-chicken-tomatoes",
+    "name": "Pasta with chicken and canned tomatoes",
+    "slots": ["dinner"],
+    "foods": ["pasta", "chicken", "tomatoes-canned"],
+    "portionsByDayType": { "noRun": "at least 1 cupped hand pasta, 1 palm chicken, 1 fist tomatoes", "easy": "at least 1-1.5 cupped hands pasta, 1 palm chicken, 1 fist tomatoes", "hard": "at least 1.5-2 cupped hands pasta, 1-1.5 palms chicken, 1 fist tomatoes" },
+    "inSeason": "all",
+    "pairingTip": "Tomatoes bring vitamin C on top of the pasta and chicken — good the night before a long run, too."
+  },
+  {
+    "id": "salmon-rice-brussels",
+    "name": "Salmon with rice and Brussels sprouts",
+    "slots": ["dinner", "recovery"],
+    "foods": ["salmon", "rice-white", "brussels-sprouts", "olive-oil"],
+    "portionsByDayType": { "noRun": "at least 1 palm salmon, 1 cupped hand rice, 1 fist Brussels sprouts, 1 thumb oil", "easy": "at least 1 palm salmon, 1-2 cupped hands rice, 1 fist Brussels sprouts, 1 thumb oil", "hard": "at least 1-1.5 palms salmon, 2-3 cupped hands rice, 1 fist Brussels sprouts, 1 thumb oil" },
+    "inSeason": [9, 10, 11, 12, 1, 2],
+    "pairingTip": "Vitamin C from the Brussels sprouts, and a drizzle of oil to help it and the omega-3 absorb."
+  }
+]

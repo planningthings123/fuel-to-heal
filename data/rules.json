@@ -1,0 +1,316 @@
+[
+  {
+    "id": "S1",
+    "group": "safety",
+    "when": { "historyPattern": { "feeling": "light-headed", "daysWithin": 7, "atLeast": 5 } },
+    "prioritize": [{ "action": "show-note", "note": "doctor" }],
+    "avoid": [],
+    "why": "Light-headedness this often is worth checking with a doctor.",
+    "sources": ["https://www.nhs.uk/symptoms/dizziness/"],
+    "evidence": "strong",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "S2",
+    "group": "safety",
+    "when": { "jointPainAtLeast": 4 },
+    "prioritize": [{ "action": "show-note", "note": "physio" }],
+    "avoid": [],
+    "why": "Pain this high is worth raising with a physio before training.",
+    "sources": ["guardrail"],
+    "evidence": "n/a",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "S3",
+    "group": "safety",
+    "when": { "noPeriodLoggedDays": 90 },
+    "prioritize": [{ "action": "show-note", "note": "doctor" }],
+    "avoid": [],
+    "why": "Missing periods for three months is worth checking with a doctor; hard training and not eating enough can be one cause.",
+    "sources": ["https://www.nhs.uk/conditions/stopped-or-missed-periods/"],
+    "evidence": "strong",
+    "studiedInWomen": "yes"
+  },
+  {
+    "id": "R8",
+    "group": "body",
+    "when": { "feelings": ["light-headed"] },
+    "prioritize": [
+      { "action": "next-slot-tags", "tags": ["carb", "fluid", "salty"] },
+      { "action": "require-slot", "slot": "pre-training", "ifSessionPlanned": true },
+      { "action": "require-slot", "slot": "top-up", "ifSessionPlanned": true }
+    ],
+    "avoid": [],
+    "why": "Light-headedness has several causes, including too little food or fluid. Food, fluid, and a little salt are a sensible first step.",
+    "sources": [
+      "https://www.nhs.uk/symptoms/dizziness/",
+      "https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"
+    ],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R10",
+    "group": "body",
+    "when": { "feelings": ["stomach-unsettled"] },
+    "prioritize": [{ "tag": "gut-gentle", "placement": "all-day" }],
+    "avoid": [
+      { "tag": "high-fiber", "window": "all-day" },
+      { "tag": "high-fat", "window": "all-day" },
+      { "tag": "spicy", "window": "all-day" },
+      { "tag": "fermented", "window": "all-day" }
+    ],
+    "why": "Gentle foods today; beans and lentils can wait until tomorrow.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R11",
+    "group": "body",
+    "when": { "period": true },
+    "prioritize": [{ "tag": "iron-strong", "placement": "second-meal" }],
+    "avoid": [],
+    "why": "Periods increase iron losses, so today gets an extra iron food.",
+    "sources": ["https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"],
+    "evidence": "strong",
+    "studiedInWomen": "yes"
+  },
+  {
+    "id": "R9",
+    "group": "body",
+    "when": { "feelings": ["low-energy", "slept-badly"], "match": "any" },
+    "prioritize": [
+      { "action": "extra-snack" },
+      { "tag": "carb", "placement": "throughout-day" }
+    ],
+    "avoid": [],
+    "why": "A tired body needs steadier fuel today.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R18a",
+    "group": "slot",
+    "when": { "eveningOrder": "dinner-first" },
+    "prioritize": [
+      { "action": "place-slot", "slot": "dinner", "timing": "at-least-2h-before-hard-or-1.5h-before-easy-training" },
+      { "action": "add-slot", "slot": "recovery", "timing": "after-training" }
+    ],
+    "avoid": [],
+    "why": "An early, lighter dinner leaves time to digest before training.",
+    "sources": ["app-logic"],
+    "evidence": "n/a",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "R14",
+    "group": "slot",
+    "when": { "planChange": "cancelled" },
+    "prioritize": [
+      { "action": "remove-slot", "slot": "top-up" },
+      { "action": "convert-slot", "from": "pre-training", "to": "snack" }
+    ],
+    "avoid": [],
+    "why": "No session, so no pre-training fuel needed.",
+    "sources": ["app-logic"],
+    "evidence": "n/a",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "R15",
+    "group": "slot",
+    "when": { "any": [{ "planChange": "moved" }, { "trainingDay": false }] },
+    "prioritize": [
+      { "action": "shift-training-slots", "to": "new-start-time" },
+      { "action": "omit-pack-list", "if": "not-work-day" }
+    ],
+    "avoid": [],
+    "why": "The plan follows training, not the clock.",
+    "sources": ["app-logic"],
+    "evidence": "n/a",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "R3",
+    "group": "training",
+    "when": { "trainingDay": true },
+    "prioritize": [
+      { "tag": "carb", "placement": "pre-training-snack" },
+      { "tag": "protein", "placement": "pre-training-snack" }
+    ],
+    "avoid": [
+      { "tag": "high-fiber", "window": "pre-training-snack" },
+      { "tag": "high-fat", "window": "pre-training-snack" }
+    ],
+    "why": "Fuels the long gap before the session.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "strong",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R4",
+    "group": "training",
+    "when": { "run": "hard", "or": { "run": "long", "durationMinutesAtLeast": 60 } },
+    "prioritize": [
+      { "tag": "fast-carb", "placement": "top-up" },
+      { "action": "add-slot", "slot": "snack" },
+      { "action": "bigger-portion", "slot": "recovery" }
+    ],
+    "avoid": [
+      { "tag": "high-fiber", "window": "before-training" },
+      { "tag": "high-fat", "window": "before-training" }
+    ],
+    "why": "Hard days use more fuel; quick carbs are easy on the stomach.",
+    "sources": [
+      "https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC5596471"
+    ],
+    "evidence": "strong",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R18b",
+    "group": "training",
+    "when": { "eveningOrder": "dinner-first" },
+    "prioritize": [
+      { "tag": "carb", "placement": "dinner" },
+      { "tag": "protein", "placement": "dinner" },
+      { "tag": "gut-gentle", "placement": "dinner" }
+    ],
+    "avoid": [
+      { "tag": "high-fat", "window": "dinner" },
+      { "tag": "high-fiber", "window": "dinner" }
+    ],
+    "why": "A lighter early dinner fuels the session without upsetting the stomach.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "strong",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R12",
+    "group": "training",
+    "when": { "run": "long", "tomorrowMorning": true },
+    "prioritize": [
+      { "tag": "carb", "placement": "tonights-dinner" },
+      { "tag": "gut-gentle", "placement": "tonights-dinner" },
+      { "action": "pack-list", "if": "work-day" }
+    ],
+    "avoid": [
+      { "tag": "high-fiber", "window": "tonights-dinner" },
+      { "tag": "alcohol", "window": "tonights-dinner" }
+    ],
+    "why": "Tomorrow's run is fuelled tonight.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "strong",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R2",
+    "group": "training",
+    "when": { "any": [{ "run": ["easy", "hard", "long"] }, { "strength": "heavy" }] },
+    "prioritize": [{ "tag": "iron-strong", "placement": "before-training-or-6h-after" }],
+    "avoid": [{ "tag": "iron-strong", "window": "0-6h-after-training" }],
+    "why": "The body absorbs less iron for a few hours after training.",
+    "sources": ["https://link.springer.com/article/10.1007/s40279-023-01874-5"],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R6",
+    "group": "training",
+    "when": { "afterTraining": true },
+    "prioritize": [
+      { "tag": "carb", "placement": "recovery" },
+      { "tag": "protein", "placement": "recovery" }
+    ],
+    "avoid": [],
+    "why": "Carbs refill energy and protein repairs muscle.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "strong",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R17",
+    "group": "training",
+    "when": { "sessionIntensity": "hard" },
+    "prioritize": [{ "tag": "fluid", "placement": "recovery" }],
+    "avoid": [{ "tag": "alcohol", "window": "recovery" }],
+    "why": "Alcohol can slow recovery after hard sessions.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R13",
+    "group": "training",
+    "when": { "run": "none" },
+    "prioritize": [{ "tag": "iron-strong", "placement": "two-meals" }],
+    "avoid": [],
+    "why": "Days without a run are good days for absorbing iron.",
+    "sources": ["https://link.springer.com/article/10.1007/s40279-023-01874-5"],
+    "evidence": "moderate",
+    "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R5",
+    "group": "training",
+    "when": { "strength": "heavy" },
+    "prioritize": [
+      { "tag": "collagen", "placement": "about-1h-before-strength", "optional": true },
+      { "tag": "vitamin-c", "placement": "about-1h-before-strength", "optional": true }
+    ],
+    "avoid": [],
+    "why": "May help tendons rebuild; promising, not proven, and studied only in men.",
+    "sources": ["https://pubmed.ncbi.nlm.nih.gov/27852613/"],
+    "evidence": "promising",
+    "studiedInWomen": "no"
+  },
+  {
+    "id": "R1",
+    "group": "daily",
+    "when": { "always": true },
+    "prioritize": [
+      { "tag": "iron-strong", "placement": "one-meal" },
+      { "tag": "vitamin-c", "placement": "same-meal-as-iron-strong" }
+    ],
+    "avoid": [{ "tag": "iron-blocker", "window": "within-1h-of-iron-meal" }],
+    "why": "Iron from meat and fish absorbs best; vitamin C helps plant iron absorb.",
+    "sources": [
+      "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/",
+      "https://ods.od.nih.gov/factsheets/Iron-Consumer/"
+    ],
+    "evidence": "strong",
+    "studiedInWomen": "yes"
+  },
+  {
+    "id": "R7",
+    "group": "daily",
+    "when": { "slot": "breakfast" },
+    "prioritize": [{ "action": "small-to-moderate-portion" }],
+    "avoid": [
+      { "tag": "high-fat", "window": "breakfast" },
+      { "action": "avoid-large-portion", "window": "breakfast" }
+    ],
+    "why": "A smaller, lower-fat breakfast; extra food moves to the mid-morning snack.",
+    "sources": ["user-preference"],
+    "evidence": "preference",
+    "studiedInWomen": "n/a"
+  },
+  {
+    "id": "R16",
+    "group": "daily",
+    "when": { "always": true },
+    "prioritize": [{ "tag": "fermented", "placement": "one-snack" }],
+    "avoid": [{ "tag": "fermented", "window": "within-1h-of-iron-meal", "formNote": "dairy" }],
+    "why": "Fermented foods may help gut bacteria stay diverse; promising, not proven.",
+    "sources": [
+      "https://pubmed.ncbi.nlm.nih.gov/34256014/",
+      "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"
+    ],
+    "evidence": "promising",
+    "studiedInWomen": "mixed"
+  }
+]

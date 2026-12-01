@@ -77,7 +77,14 @@ CLAUDE.md
 
 ## Data shapes
 
-Every food, meal, rule, and card carries its evidence: `sources` (URLs), `evidence` (`strong` / `moderate` / `promising`), `studiedInWomen` (`yes` / `mixed` / `no`), and `lastChecked` (date).
+Every food, meal, rule, and card carries its evidence: `sources` (URLs, or one of the special source types below), `evidence` (`strong` / `moderate` / `promising`, or `preference` for a `user-preference` source), `studiedInWomen` (`yes` / `mixed` / `no` / `n/a`), and `lastChecked` (date).
+
+`studiedInWomen` is `n/a` for a plain food-composition fact (how much iron is in a food) where no group of people was studied — most food entries are `n/a`. Use `yes` / `mixed` / `no` only when the claim rests on a study or guideline that actually looked at people.
+
+**Source types besides URLs.** Some entries are app logic or settings, not nutrition claims:
+- `"app-logic"`: how the app schedules slots. No health claim.
+- `"guardrail"`: a safety rule the app always follows.
+- `"user-preference"`: a comfort or preference setting the user can change. Its `evidence` is `"preference"`.
 
 **Food** (`data/foods.json`)
 ```json
@@ -92,41 +99,73 @@ Every food, meal, rule, and card carries its evidence: `sources` (URLs), `eviden
   "note": "Iron and omega-3 in one",
   "sources": ["https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"],
   "evidence": "strong",
-  "studiedInWomen": "yes",
-  "lastChecked": "2026-11-30"
+  "studiedInWomen": "n/a",
+  "lastChecked": "2026-12-01"
 }
 ```
-Tags: `iron-strong`, `iron-plant`, `vitamin-c`, `carb`, `fast-carb`, `protein`, `omega-3`, `collagen`, `fermented`, `fluid`, `salty`, `gut-gentle`, `portable`, `high-fiber`, `high-fat`, `spicy`, `iron-blocker`, `alcohol`.
-Portion units: `palm` (protein), `cupped-hand` (carbs), `fist` (vegetables), `thumb` (fats). Hand portions are a practical estimating tool, not a measurement: always phrase them as "at least," never as a target. `inSeason` is `"all"` or a list of month numbers for the region set in Settings; an entry may add `"verify": true` when its months still need a source.
+Slots: `breakfast`, `snack`, `lunch`, `pre-training`, `top-up`, `dinner`, `recovery`. "Snack" covers the mid-morning and afternoon snacks.
+
+Tags and how each is applied:
+
+| Tag | Meaning | Basis |
+| --- | --- | --- |
+| `iron-strong` | Meat, fish, or seafood with iron (heme iron) | NIH: heme iron is better absorbed than plant iron |
+| `iron-plant` | Plant or fortified food with at least about 1 mg iron per serving in the NIH iron table | NIH Iron fact sheet, Table 2 |
+| `vitamin-c` | Listed as a vitamin C source by NIH | NIH Vitamin C fact sheets |
+| `carb` | Grain, starchy food, or fruit eaten mainly for carbohydrate | MyPlate food groups |
+| `fast-carb` | Carbohydrate that is quick to digest and low in fat and fiber | Sports nutrition position stand: low-fat, low-fiber choices before exercise |
+| `protein` | MyPlate protein food or dairy with protein | MyPlate |
+| `omega-3` | Fish named by NIH as an EPA/DHA source | NIH Omega-3 fact sheet |
+| `collagen` | Gelatin or collagen | Shaw et al. 2017 |
+| `fermented` | Fermented food | Wastyk et al. 2021 |
+| `fluid` | A drink | — |
+| `salty` | Noticeably salty, or contains electrolytes | — |
+| `gut-gentle` | Low in fat and low in fiber | Sports nutrition position stand |
+| `portable` | Packs and travels without a fridge for a few hours | — |
+| `high-fiber` | About 5 g fiber or more in a typical portion in the Dietary Guidelines fiber table, or a bean, lentil, or chickpea food | Dietary Guidelines for Americans fiber table |
+| `high-fat` | High-fat food | — |
+| `spicy` | Spicy food | — |
+| `iron-blocker` | Coffee, tea, or calcium-rich dairy | NIH (calcium); Hurrell 1999, Morck 1983 (coffee, tea) |
+| `alcohol` | Alcoholic drink | — |
+
+Portion units: `palm` (protein), `cupped-hand` (carbs), `fist` (vegetables), `thumb` (fats), `fixed` (drinks, condiments, and set amounts that don't fit a hand size — uses the `household` text only, for example `{ "unit": "fixed", "amount": 1, "household": "1 cup" }`). Hand portions are a practical estimating tool, not a measurement: always phrase them as "at least," never as a target. `inSeason` is `"all"` or a list of month numbers for the region set in Settings, drawn from market-fact sources (state education department, trade press), never a health claim; an entry may add `"verify": true` when its months are provisional (no sourced month list yet).
 
 **Meal** (`data/meals.json`)
 ```json
 {
   "id": "beef-bean-chili",
   "name": "Beef and bean chili with canned tomatoes",
-  "slot": "lunch",
-  "foods": ["beef-lean", "beans", "tomatoes-canned"],
+  "slots": ["lunch"],
+  "foods": ["beef-lean", "beans-canned", "tomatoes-canned"],
   "portionsByDayType": { "noRun": "1 palm, 1 cupped hand", "easy": "1 palm, 1-2 cupped hands", "hard": "1-1.5 palms, 2-3 cupped hands" },
   "inSeason": "all",
   "pairingTip": "Meat plus beans plus tomatoes: heme iron, plant iron, and vitamin C together.",
   "cardId": "iron-pairing"
 }
 ```
-A meal's tags are the combined tags of its foods.
+A meal can fit more than one slot (for example `["lunch", "dinner"]`), so it only needs one entry. Snacks don't need meal entries for single foods: the engine already picks 1–2 foods itself for a snack slot. A snack meal entry is only for a combination worth naming (for example "yogurt with raisins").
+
+Meals don't store their own tags. The app computes a meal's tags from its foods' tags when it loads, with one exception: a meal counts as `gut-gentle` only if none of its foods is `high-fiber`, `high-fat`, or `spicy` (rice with beans is not gentle, even though rice is; yogurt with a mandarin is). A rule that asks for `carb` is also satisfied by a `fast-carb` food (banana, pretzels, raisins) — `fast-carb` counts as `carb`.
+
+A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine may add one food tagged `fluid` (water, electrolyte water, juice, milk) to whichever meal it already picked for that slot, instead of needing a meal that itself contains a drink.
 
 **Rule** (`data/rules.json`)
 ```json
 {
   "id": "R2",
   "group": "training",
-  "when": { "trainingDay": true },
+  "when": { "any": [{ "run": ["easy", "hard", "long"] }, { "strength": "heavy" }] },
   "prioritize": [{ "tag": "iron-strong", "placement": "before-training-or-6h-after" }],
   "avoid": [{ "tag": "iron-strong", "window": "0-6h-after-training" }],
-  "why": "Your body absorbs less iron for a few hours after training.",
-  "sources": ["..."], "evidence": "moderate", "studiedInWomen": "mixed", "lastChecked": "2026-11-30"
+  "why": "The body absorbs less iron for a few hours after training.",
+  "sources": ["..."], "evidence": "moderate", "studiedInWomen": "mixed", "lastChecked": "2026-12-01"
 }
 ```
 `group` is one of `safety`, `slot`, `body`, `training`, `daily`. A rule with both a timing part and a food part (dinner first) is stored as two entries, one `slot` and one `training`. Within a group, the order of rules in the file is their priority (first wins).
+
+**What counts as training.** For R2 (iron timing) and the slot layout, a training session is a run or a heavy strength session. Light strength and stretching don't count.
+
+**The iron meal.** The 1-hour spacing for `iron-blocker` foods applies only around the specific meal chosen to satisfy R1 (the day's `iron-strong` meal), not around every food that happens to contain some iron.
 
 **Day record** (IndexedDB, never a file)
 ```json
@@ -207,7 +246,7 @@ Version 1 is full. New ideas go to version 1.5 (lessons library, experiments, we
 
 - Monday, dinner first at 5:30pm, easy run 7:30pm, heavy strength: iron lunch from microwaved leftovers with vitamin C; yogurt snack well after lunch; gut-gentle early dinner; recovery snack after; optional gelatin about 1 h before strength.
 - Wednesday, hard run 6:30pm, light-headed in the morning: carb + fluid + salty breakfast; iron lunch; pre-training snack about 4pm; top-up about 5:45pm; recovery dinner.
-- Thursday, no run, heavy strength, period: iron-strong food at two meals plus vitamin C; no top-up.
+- Thursday, no run, heavy strength, period: iron-strong food at two meals before the evening session; no top-up.
 - Friday night before a Saturday long run: low-fiber carb dinner, no alcohol; quick-carb breakfast on the pack list.
 - Conflict — Tuesday, no run, heavy strength, period, stomach unsettled: no fermented food (avoid wins) and a "Skipped today" line; gentle iron meals; no beans or lentils; if no gentle iron meal fits a second slot, that request is skipped with a note.
 - Conflict — Wednesday, hard run 6:30pm, light-headed and stomach unsettled: pre-training snack satisfies every rule (for example pretzels and water), so nothing is skipped; no fermented or high-fiber food before the run.
