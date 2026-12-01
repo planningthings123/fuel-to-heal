@@ -1,0 +1,81 @@
+var FuelDB = (function () {
+  var DB_NAME = "fuelToHeal";
+  var DB_VERSION = 1;
+  var dbPromise = null;
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve, reject) {
+      var request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains("settings")) {
+          db.createObjectStore("settings", { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains("weekOverrides")) {
+          db.createObjectStore("weekOverrides", { keyPath: "weekStart" });
+        }
+      };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error); };
+    });
+    return dbPromise;
+  }
+
+  function getSetting(key) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("settings", "readonly");
+        var req = tx.objectStore("settings").get(key);
+        req.onsuccess = function () { resolve(req.result ? req.result.value : undefined); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
+  function setSetting(key, value) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("settings", "readwrite");
+        tx.objectStore("settings").put({ key: key, value: value });
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  function getWeekOverride(weekStart) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("weekOverrides", "readonly");
+        var req = tx.objectStore("weekOverrides").get(weekStart);
+        req.onsuccess = function () { resolve(req.result ? req.result.days : {}); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
+  function setWeekOverride(weekStart, dayKey, dayValue) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("weekOverrides", "readwrite");
+        var store = tx.objectStore("weekOverrides");
+        var getReq = store.get(weekStart);
+        getReq.onsuccess = function () {
+          var doc = getReq.result || { weekStart: weekStart, days: {} };
+          doc.days[dayKey] = dayValue;
+          store.put(doc);
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  return {
+    getSetting: getSetting,
+    setSetting: setSetting,
+    getWeekOverride: getWeekOverride,
+    setWeekOverride: setWeekOverride
+  };
+})();

@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --accent: #3e6b4f;
 }
 
 * {
@@ -11,21 +12,38 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   font-family: -apple-system, system-ui, sans-serif;
   background: #f7f5f0;
   color: #2a2a28;
-  padding: 24px;
+  padding: 16px 16px 48px;
 }
 
 main {
-  text-align: center;
+  flex: 1;
+  width: 100%;
 }
 
 h1 {
-  font-size: 1.6rem;
-  margin-bottom: 8px;
+  font-size: 1.4rem;
+  margin: 8px 0 16px;
+  text-align: center;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 20px 0 8px;
+}
+
+.screen-hint {
+  font-size: 0.85rem;
+  color: #6b6960;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+#screen-home {
+  text-align: center;
+  padding-top: 20vh;
 }
 
 footer {
@@ -36,4 +54,153 @@ footer {
   text-align: center;
   font-size: 0.7rem;
   color: #9a9890;
+}
+
+/* Nav */
+
+#main-nav {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.nav-btn {
+  flex: 1;
+  padding: 14px 8px;
+  font-size: 1rem;
+  border: none;
+  border-radius: 10px;
+  background: #e9e6dd;
+  color: #2a2a28;
+}
+
+.nav-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Forms */
+
+.field-group {
+  margin-bottom: 20px;
+}
+
+.field-label {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+select,
+input[type="time"] {
+  width: 100%;
+  padding: 12px;
+  font-size: 1rem;
+  border: 1px solid #d8d4c8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid #d8d4c8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.checklist li {
+  border-bottom: 1px solid #ece9df;
+}
+
+.checklist label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin: 0;
+}
+
+.checklist input {
+  width: 20px;
+  height: 20px;
+}
+
+button.coming-soon {
+  padding: 14px;
+  font-size: 1rem;
+  border: 1px solid #d8d4c8;
+  border-radius: 8px;
+  background: #ece9df;
+  color: #9a9890;
+  margin-right: 8px;
+}
+
+.version-line {
+  text-align: center;
+  color: #6b6960;
+  font-size: 0.85rem;
+}
+
+/* Week screen */
+
+.week-day {
+  background: #fff;
+  border: 1px solid #d8d4c8;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.week-day label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.week-day select,
+.week-day input[type="time"] {
+  width: auto;
+  flex: 1;
+}
+
+.week-day input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-right: auto;
+}
+
+.scope-prompt {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ece9df;
+}
+
+.scope-prompt p {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.scope-prompt button {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 8px;
+  font-size: 0.95rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.scope-prompt button.cancel-btn {
+  background: #e9e6dd;
+  color: #2a2a28;
 }

@@ -13,13 +13,56 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+  <nav id="main-nav">
+    <button type="button" data-screen="home" class="nav-btn active">Home</button>
+    <button type="button" data-screen="settings" class="nav-btn">Settings</button>
+    <button type="button" data-screen="week" class="nav-btn">Week</button>
+  </nav>
   <main>
-    <h1>Fuel to Heal</h1>
-    <p>Setup in progress.</p>
+    <section id="screen-home" class="screen">
+      <h1>Fuel to Heal</h1>
+      <p>Setup in progress.</p>
+    </section>
+
+    <section id="screen-settings" class="screen" hidden>
+      <h1>Settings</h1>
+
+      <div class="field-group">
+        <label for="settings-default-time">Default training start time</label>
+        <input type="time" id="settings-default-time">
+      </div>
+
+      <div class="field-group">
+        <label for="settings-region">Region</label>
+        <select id="settings-region">
+          <option value="ca">California</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <p class="field-label">Disliked foods</p>
+        <ul id="settings-disliked-list" class="checklist"></ul>
+      </div>
+
+      <div class="field-group">
+        <p class="field-label">Backup</p>
+        <button type="button" class="coming-soon" disabled>Export (coming soon)</button>
+        <button type="button" class="coming-soon" disabled>Import (coming soon)</button>
+      </div>
+
+      <p class="version-line">Version <span class="app-version-display">&hellip;</span></p>
+    </section>
+
+    <section id="screen-week" class="screen" hidden>
+      <h1>Week</h1>
+      <p class="screen-hint">Tap any field to change a day. You'll be asked whether it's for this week only or for every week.</p>
+      <div id="week-days"></div>
+    </section>
   </main>
   <footer>
-    <span id="app-version">&hellip;</span>
+    <span id="app-version" class="app-version-display">&hellip;</span>
   </footer>
+  <script src="./db.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

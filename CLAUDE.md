@@ -248,7 +248,7 @@ Version 1 is full. New ideas go to version 1.5 (lessons library, experiments, we
 - Wednesday, hard run 6:30pm, light-headed in the morning: carb + fluid + salty breakfast; iron lunch; pre-training snack about 4pm; top-up about 5:45pm; recovery dinner.
 - Thursday, no run, heavy strength, period: iron-strong food at two meals before the evening session; no top-up.
 - Friday night before a Saturday long run: low-fiber carb dinner, no alcohol; quick-carb breakfast on the pack list.
-- Conflict — Tuesday, no run, heavy strength, period, stomach unsettled: no fermented food (avoid wins) and a "Skipped today" line; gentle iron meals; no beans or lentils; if no gentle iron meal fits a second slot, that request is skipped with a note.
+- Conflict — Tuesday, no run, heavy strength (counts as training), period, stomach unsettled: no fermented food (avoid wins) and a "Skipped today" line; iron-strong food in two different slots, both before the session starts, each gut-gentle; no beans or lentils; nothing iron-strong in the 6 hours after the session. Keep the fallback as its own test: if no second gut-gentle iron option fits, that request is skipped with a note.
 - Conflict — Wednesday, hard run 6:30pm, light-headed and stomach unsettled: pre-training snack satisfies every rule (for example pretzels and water), so nothing is skipped; no fermented or high-fiber food before the run.
 - Conflict — Friday, training cancelled at 2pm, light-headed: no top-up slot; the next snack still gets carb + fluid + salty; earlier meals unchanged.
 
