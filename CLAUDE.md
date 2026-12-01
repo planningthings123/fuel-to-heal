@@ -206,6 +206,8 @@ An analogy for the priority: the rules are referees. Safety speaks first. A "no"
 
 Today (home: safety note, meals, "Skipped today" line) · Check-in (morning and mid-day) · Week (move, skip, or add sessions; "just this week or change my template?") · Tomorrow (plan and work pack list) · Evening note (body check + meal check) · Learn (cards; weekly "worth noticing" patterns) · Settings (weekly template, default training time, region, disliked foods, export/import, app version).
 
+`data/week.json` only seeds the weekly template into IndexedDB the first time the app runs. After that, the template lives in IndexedDB and is edited in the app (Week screen, or viewed read-only in Settings as "My usual week") — the file itself is never read again.
+
 Supplements are **not** part of version 1. Do not build supplement settings, scheduling, buy lists, or reminders.
 
 ## Check-in inputs (all taps)

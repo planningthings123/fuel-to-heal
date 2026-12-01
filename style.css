@@ -133,6 +133,11 @@ input[type="time"] {
   height: 20px;
 }
 
+.checklist.plain-list li {
+  padding: 10px 12px;
+  font-size: 0.9rem;
+}
+
 button.coming-soon {
   padding: 14px;
   font-size: 1rem;
@@ -157,6 +162,29 @@ button.coming-soon {
   border-radius: 10px;
   padding: 14px;
   margin-bottom: 14px;
+}
+
+.week-day h2 {
+  margin-top: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-date {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #6b6960;
+}
+
+.override-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: #e6efe9;
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .week-day label {

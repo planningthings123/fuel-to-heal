@@ -81,6 +81,13 @@ document.addEventListener("DOMContentLoaded", function () {
 // ---- Settings screen ----
 
 var DEFAULT_TRAINING_TIME = "18:30";
+var cachedDefaultTrainingTime = DEFAULT_TRAINING_TIME;
+
+function refreshDefaultTrainingTimeCache() {
+  return FuelDB.getSetting("defaultTrainingTime").then(function (value) {
+    cachedDefaultTrainingTime = value || DEFAULT_TRAINING_TIME;
+  });
+}
 
 function initSettingsScreen() {
   var timeInput = document.getElementById("settings-default-time");
@@ -91,6 +98,7 @@ function initSettingsScreen() {
     timeInput.value = value || DEFAULT_TRAINING_TIME;
   });
   timeInput.addEventListener("change", function () {
+    cachedDefaultTrainingTime = timeInput.value;
     FuelDB.setSetting("defaultTrainingTime", timeInput.value);
   });
 
@@ -127,6 +135,25 @@ function initSettingsScreen() {
       label.appendChild(document.createTextNode(" " + food.name));
       li.appendChild(label);
       dislikedList.appendChild(li);
+    });
+  });
+
+  renderUsualWeek();
+}
+
+function renderUsualWeek() {
+  var container = document.getElementById("settings-usual-week");
+  if (!container) return;
+  loadWeekTemplate().then(function (template) {
+    container.innerHTML = "";
+    WEEK_DAYS.forEach(function (dayKey) {
+      var day = template[dayKey];
+      var li = document.createElement("li");
+      li.textContent = WEEK_DAY_LABELS[dayKey] + ": " +
+        (day.workDay ? "work day" : "day off") + ", run " + day.run +
+        ", strength " + day.strength + ", starts " + day.start +
+        ", " + (day.eveningOrder === "dinner-first" ? "dinner first" : "snack first");
+      container.appendChild(li);
     });
   });
 }
@@ -167,27 +194,50 @@ function loadWeekTemplate() {
   });
 }
 
+var MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDayDate(weekStartISO, dayIndex) {
+  var parts = weekStartISO.split("-").map(Number);
+  var d = new Date(parts[0], parts[1] - 1, parts[2] + dayIndex);
+  return MONTH_NAMES[d.getMonth()] + " " + d.getDate();
+}
+
 function initWeekScreen() {
   var container = document.getElementById("week-days");
   var weekStart = getCurrentWeekStartISO();
 
-  Promise.all([loadWeekTemplate(), FuelDB.getWeekOverride(weekStart)]).then(function (results) {
+  Promise.all([
+    loadWeekTemplate(),
+    FuelDB.getWeekOverride(weekStart),
+    refreshDefaultTrainingTimeCache()
+  ]).then(function (results) {
     var template = results[0];
     var overrides = results[1];
     container.innerHTML = "";
-    WEEK_DAYS.forEach(function (dayKey) {
-      container.appendChild(buildDayRow(dayKey, template, overrides[dayKey], weekStart));
+    WEEK_DAYS.forEach(function (dayKey, index) {
+      container.appendChild(buildDayRow(dayKey, template, overrides[dayKey], weekStart, index));
     });
   });
 }
 
-function buildDayRow(dayKey, template, override, weekStart) {
+function buildDayRow(dayKey, template, override, weekStart, dayIndex) {
   var effective = Object.assign({}, template[dayKey], override || {});
+  var hasOverride = !!(override && Object.keys(override).length > 0);
   var row = document.createElement("div");
   row.className = "week-day";
 
   var heading = document.createElement("h2");
-  heading.textContent = WEEK_DAY_LABELS[dayKey];
+  var dateSpan = document.createElement("span");
+  dateSpan.className = "day-date";
+  dateSpan.textContent = formatDayDate(weekStart, dayIndex);
+  var badge = document.createElement("span");
+  badge.className = "override-badge";
+  badge.textContent = "This week only";
+  badge.hidden = !hasOverride;
+  heading.textContent = WEEK_DAY_LABELS[dayKey] + " ";
+  heading.appendChild(dateSpan);
+  heading.appendChild(document.createTextNode(" "));
+  heading.appendChild(badge);
   row.appendChild(heading);
 
   var workDayLabel = document.createElement("label");
@@ -267,7 +317,7 @@ function buildDayRow(dayKey, template, override, weekStart) {
   row.appendChild(prompt);
 
   var wasTraining = isTrainingDay(effective);
-  var pendingDay = null;
+  var touched = {};
 
   function currentFieldValues() {
     return {
@@ -279,56 +329,94 @@ function buildDayRow(dayKey, template, override, weekStart) {
     };
   }
 
-  function onFieldChanged() {
-    var candidate = currentFieldValues();
-    var nowTraining = isTrainingDay(candidate);
-    if (!wasTraining && nowTraining) {
-      FuelDB.getSetting("defaultTrainingTime").then(function (value) {
-        startInput.value = value || DEFAULT_TRAINING_TIME;
-        candidate.start = startInput.value;
-        pendingDay = candidate;
-        prompt.hidden = false;
-      });
-    } else {
-      pendingDay = candidate;
-      prompt.hidden = false;
-    }
+  function touchedPartial() {
+    var values = currentFieldValues();
+    var partial = {};
+    Object.keys(touched).forEach(function (field) {
+      partial[field] = values[field];
+    });
+    return partial;
   }
 
-  workDayInput.addEventListener("change", onFieldChanged);
-  runSelect.addEventListener("change", onFieldChanged);
-  strengthSelect.addEventListener("change", onFieldChanged);
-  startInput.addEventListener("change", onFieldChanged);
-  eveningSelect.addEventListener("change", onFieldChanged);
+  function setBadge(show) {
+    hasOverride = show;
+    badge.hidden = !show;
+  }
 
-  weekBtn.addEventListener("click", function () {
-    FuelDB.setWeekOverride(weekStart, dayKey, pendingDay).then(function () {
-      effective = pendingDay;
-      wasTraining = isTrainingDay(effective);
-      pendingDay = null;
-      prompt.hidden = true;
-    });
-  });
-
-  templateBtn.addEventListener("click", function () {
-    FuelDB.getSetting("weekTemplate").then(function (currentTemplate) {
-      currentTemplate[dayKey] = pendingDay;
-      return FuelDB.setSetting("weekTemplate", currentTemplate);
-    }).then(function () {
-      effective = pendingDay;
-      wasTraining = isTrainingDay(effective);
-      pendingDay = null;
-      prompt.hidden = true;
-    });
-  });
-
-  cancelBtn.addEventListener("click", function () {
+  function applyEffective(newEffective) {
+    effective = newEffective;
+    wasTraining = isTrainingDay(effective);
     workDayInput.checked = !!effective.workDay;
     runSelect.value = effective.run;
     strengthSelect.value = effective.strength;
     startInput.value = effective.start;
     eveningSelect.value = effective.eveningOrder;
-    pendingDay = null;
+  }
+
+  function onFieldChanged(fieldName) {
+    touched[fieldName] = true;
+    var candidate = currentFieldValues();
+    var nowTraining = isTrainingDay(candidate);
+    if (!wasTraining && nowTraining && fieldName !== "start") {
+      startInput.value = cachedDefaultTrainingTime;
+      touched.start = true;
+    }
+    prompt.hidden = false;
+  }
+
+  workDayInput.addEventListener("change", function () { onFieldChanged("workDay"); });
+  runSelect.addEventListener("change", function () { onFieldChanged("run"); });
+  strengthSelect.addEventListener("change", function () { onFieldChanged("strength"); });
+  startInput.addEventListener("change", function () { onFieldChanged("start"); });
+  eveningSelect.addEventListener("change", function () { onFieldChanged("eveningOrder"); });
+
+  weekBtn.addEventListener("click", function () {
+    var partial = touchedPartial();
+    FuelDB.setWeekOverride(weekStart, dayKey, partial).then(function () {
+      return FuelDB.getWeekOverride(weekStart);
+    }).then(function (overridesNow) {
+      var ov = overridesNow[dayKey] || {};
+      applyEffective(Object.assign({}, template[dayKey], ov));
+      setBadge(Object.keys(ov).length > 0);
+      touched = {};
+      prompt.hidden = true;
+    });
+  });
+
+  templateBtn.addEventListener("click", function () {
+    var partial = touchedPartial();
+    FuelDB.getSetting("weekTemplate").then(function (currentTemplate) {
+      currentTemplate[dayKey] = Object.assign({}, currentTemplate[dayKey], partial);
+      template[dayKey] = currentTemplate[dayKey];
+      return FuelDB.setSetting("weekTemplate", currentTemplate);
+    }).then(function () {
+      return FuelDB.getWeekOverride(weekStart);
+    }).then(function (overridesNow) {
+      var existing = overridesNow[dayKey];
+      var overlap = {};
+      var anyOverlap = false;
+      Object.keys(partial).forEach(function (field) {
+        if (existing && Object.prototype.hasOwnProperty.call(existing, field)) {
+          overlap[field] = partial[field];
+          anyOverlap = true;
+        }
+      });
+      return anyOverlap ? FuelDB.setWeekOverride(weekStart, dayKey, overlap) : Promise.resolve();
+    }).then(function () {
+      return FuelDB.getWeekOverride(weekStart);
+    }).then(function (overridesFinal) {
+      var ov = overridesFinal[dayKey] || {};
+      applyEffective(Object.assign({}, template[dayKey], ov));
+      setBadge(Object.keys(ov).length > 0);
+      touched = {};
+      prompt.hidden = true;
+      renderUsualWeek();
+    });
+  });
+
+  cancelBtn.addEventListener("click", function () {
+    applyEffective(effective);
+    touched = {};
     prompt.hidden = true;
   });
 

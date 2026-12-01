@@ -55,7 +55,10 @@ var FuelDB = (function () {
     });
   }
 
-  function setWeekOverride(weekStart, dayKey, dayValue) {
+  // Merges `fields` into the stored override for one day of one week,
+  // so repeated "just this week" edits to different fields accumulate
+  // instead of replacing each other.
+  function setWeekOverride(weekStart, dayKey, fields) {
     return openDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction("weekOverrides", "readwrite");
@@ -63,7 +66,7 @@ var FuelDB = (function () {
         var getReq = store.get(weekStart);
         getReq.onsuccess = function () {
           var doc = getReq.result || { weekStart: weekStart, days: {} };
-          doc.days[dayKey] = dayValue;
+          doc.days[dayKey] = Object.assign({}, doc.days[dayKey] || {}, fields);
           store.put(doc);
         };
         tx.oncomplete = function () { resolve(); };
