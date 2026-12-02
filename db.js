@@ -1,6 +1,6 @@
 var FuelDB = (function () {
   var DB_NAME = "fuelToHeal";
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var dbPromise = null;
 
   function openDB() {
@@ -14,6 +14,9 @@ var FuelDB = (function () {
         }
         if (!db.objectStoreNames.contains("weekOverrides")) {
           db.createObjectStore("weekOverrides", { keyPath: "weekStart" });
+        }
+        if (!db.objectStoreNames.contains("dayRecords")) {
+          db.createObjectStore("dayRecords", { keyPath: "date" });
         }
       };
       request.onsuccess = function () { resolve(request.result); };
@@ -75,10 +78,42 @@ var FuelDB = (function () {
     });
   }
 
+  function getDayRecord(date) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("dayRecords", "readonly");
+        var req = tx.objectStore("dayRecords").get(date);
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
+  // Replaces only the `checkin` part of that date's record, leaving any
+  // other parts (plan, mealCheck, body — added in later days) untouched.
+  function saveCheckin(date, checkinData) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("dayRecords", "readwrite");
+        var store = tx.objectStore("dayRecords");
+        var getReq = store.get(date);
+        getReq.onsuccess = function () {
+          var record = getReq.result || { date: date };
+          record.checkin = checkinData;
+          store.put(record);
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
   return {
     getSetting: getSetting,
     setSetting: setSetting,
     getWeekOverride: getWeekOverride,
-    setWeekOverride: setWeekOverride
+    setWeekOverride: setWeekOverride,
+    getDayRecord: getDayRecord,
+    saveCheckin: saveCheckin
   };
 })();

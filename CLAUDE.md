@@ -171,7 +171,7 @@ A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine ma
 ```json
 {
   "date": "2026-12-01",
-  "checkin": { "workDay": true, "run": "easy", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first", "feelings": ["low-energy"], "jointPain": 1, "period": false },
+  "checkin": { "workDay": true, "run": "easy", "runLength": "30-60", "strength": "heavy", "start": "18:30", "eveningOrder": "snack-first", "feelings": ["low-energy"], "jointPain": 1, "period": false, "savedAt": "07:15" },
   "plan": {
     "slots": [{ "slot": "lunch", "time": "12:00", "mealId": "beef-bean-chili", "whyRuleId": "R1" }],
     "skipped": [{ "ruleId": "R16", "tag": "fermented", "reason": "avoided by R10" }]
@@ -180,6 +180,7 @@ A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine ma
   "body": { "training": "ok", "energy": "steady", "stomach": "calm", "hunger": "satisfied", "note": "" }
 }
 ```
+`runLength` is one of `under-30`, `30-60`, `60-75`, `over-75`, or `null` when `run` is `none`. `savedAt` is the local time (24-hour, `"HH:MM"`) the check-in was last saved — shown to the user as 12-hour time (for example "6:42 PM"). Saving a check-in again the same day replaces only the `checkin` part of that date's record, never `plan`, `mealCheck`, or `body`.
 
 ## How a day's plan is built
 

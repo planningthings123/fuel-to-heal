@@ -15,13 +15,19 @@
 <body>
   <nav id="main-nav">
     <button type="button" data-screen="home" class="nav-btn active">Home</button>
-    <button type="button" data-screen="settings" class="nav-btn">Settings</button>
+    <button type="button" data-screen="checkin" class="nav-btn">Check-in</button>
     <button type="button" data-screen="week" class="nav-btn">Week</button>
+    <button type="button" data-screen="settings" class="nav-btn">Settings</button>
   </nav>
   <main>
     <section id="screen-home" class="screen">
       <h1>Fuel to Heal</h1>
-      <p>Setup in progress.</p>
+      <div id="home-checkin-status"></div>
+    </section>
+
+    <section id="screen-checkin" class="screen" hidden>
+      <h1>Check-in</h1>
+      <div id="checkin-form"></div>
     </section>
 
     <section id="screen-settings" class="screen" hidden>

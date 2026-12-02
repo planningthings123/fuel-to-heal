@@ -70,12 +70,17 @@ document.addEventListener("DOMContentLoaded", function () {
   var navButtons = document.querySelectorAll(".nav-btn");
   for (var i = 0; i < navButtons.length; i++) {
     navButtons[i].addEventListener("click", function () {
-      showScreen(this.dataset.screen);
+      var name = this.dataset.screen;
+      showScreen(name);
+      if (name === "checkin") renderCheckinScreen();
+      if (name === "home") renderHomeStatus();
     });
   }
 
   initSettingsScreen();
   initWeekScreen();
+  renderCheckinScreen();
+  renderHomeStatus();
 });
 
 // ---- Settings screen ----
@@ -172,15 +177,35 @@ function isTrainingDay(day) {
   return day.run !== "none" || day.strength === "heavy";
 }
 
+// Always the phone's own local date/time — never toISOString(), which is UTC
+// and would put a 11:30pm/12:30am check-in on the wrong day in most timezones.
+function getLocalDateISO(date) {
+  var yyyy = date.getFullYear();
+  var mm = String(date.getMonth() + 1).padStart(2, "0");
+  var dd = String(date.getDate()).padStart(2, "0");
+  return yyyy + "-" + mm + "-" + dd;
+}
+
 function getCurrentWeekStartISO() {
   var now = new Date();
   var dayNum = now.getDay(); // 0 = Sunday .. 6 = Saturday
   var diffToMonday = dayNum === 0 ? -6 : 1 - dayNum;
   var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
-  var yyyy = monday.getFullYear();
-  var mm = String(monday.getMonth() + 1).padStart(2, "0");
-  var dd = String(monday.getDate()).padStart(2, "0");
-  return yyyy + "-" + mm + "-" + dd;
+  return getLocalDateISO(monday);
+}
+
+function getTodayDayKey() {
+  var dayNum = new Date().getDay(); // 0 = Sunday .. 6 = Saturday
+  return WEEK_DAYS[(dayNum + 6) % 7];
+}
+
+function formatTime12h(hhmm) {
+  var parts = hhmm.split(":");
+  var h = parseInt(parts[0], 10);
+  var suffix = h >= 12 ? "PM" : "AM";
+  var h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return h12 + ":" + parts[1] + " " + suffix;
 }
 
 function loadWeekTemplate() {
@@ -421,4 +446,237 @@ function buildDayRow(dayKey, template, override, weekStart, dayIndex) {
   });
 
   return row;
+}
+
+// ---- Check-in screen ----
+
+var FEELING_OPTIONS = [
+  ["light-headed", "Light-headed"],
+  ["low-energy", "Low energy"],
+  ["sore-muscles", "Sore muscles"],
+  ["slept-badly", "Slept badly"],
+  ["stomach-unsettled", "Stomach unsettled"],
+  ["feeling-good", "Feeling good"]
+];
+var RUN_LENGTH_OPTIONS = [
+  ["under-30", "Under 30 min"],
+  ["30-60", "30–60 min"],
+  ["60-75", "60–75 min"],
+  ["over-75", "Over 75 min"]
+];
+var DEFAULT_RUN_LENGTH = "30-60";
+
+// A row of tap buttons standing in for a <select> (single-select) or a
+// group of checkboxes (multi-select) — every check-in input is a tap.
+function createToggleGroup(options, multi) {
+  var container = document.createElement("div");
+  container.className = "toggle-group";
+  var selected = multi ? [] : null;
+  var buttons = options.map(function (pair) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toggle-btn";
+    btn.textContent = pair[1];
+    btn.dataset.value = pair[0];
+    btn.addEventListener("click", function () {
+      if (multi) {
+        var idx = selected.indexOf(pair[0]);
+        if (idx === -1) {
+          selected.push(pair[0]);
+          btn.classList.add("selected");
+        } else {
+          selected.splice(idx, 1);
+          btn.classList.remove("selected");
+        }
+      } else {
+        selected = pair[0];
+        buttons.forEach(function (b) { b.classList.remove("selected"); });
+        btn.classList.add("selected");
+      }
+      container.dispatchEvent(new Event("toggle-change"));
+    });
+    container.appendChild(btn);
+    return btn;
+  });
+  return {
+    el: container,
+    get: function () { return multi ? selected.slice() : selected; },
+    set: function (value) {
+      selected = multi ? (value || []).slice() : value;
+      buttons.forEach(function (b) {
+        var isSelected = multi ? selected.indexOf(b.dataset.value) !== -1 : selected === b.dataset.value;
+        b.classList.toggle("selected", isSelected);
+      });
+    }
+  };
+}
+
+function renderHomeStatus() {
+  var el = document.getElementById("home-checkin-status");
+  if (!el) return;
+  var todayISO = getLocalDateISO(new Date());
+  FuelDB.getDayRecord(todayISO).then(function (record) {
+    el.innerHTML = "";
+    if (record && record.checkin) {
+      var p = document.createElement("p");
+      p.textContent = "Checked in at " + formatTime12h(record.checkin.savedAt);
+      var editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "primary-btn";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", function () {
+        showScreen("checkin");
+        renderCheckinScreen();
+      });
+      el.appendChild(p);
+      el.appendChild(editBtn);
+    } else {
+      var startBtn = document.createElement("button");
+      startBtn.type = "button";
+      startBtn.className = "primary-btn";
+      startBtn.textContent = "Start check-in";
+      startBtn.addEventListener("click", function () {
+        showScreen("checkin");
+        renderCheckinScreen();
+      });
+      el.appendChild(startBtn);
+    }
+  });
+}
+
+function renderCheckinScreen() {
+  var container = document.getElementById("checkin-form");
+  if (!container) return;
+  var todayISO = getLocalDateISO(new Date());
+  var dayKey = getTodayDayKey();
+
+  Promise.all([
+    FuelDB.getDayRecord(todayISO),
+    loadWeekTemplate(),
+    FuelDB.getWeekOverride(getCurrentWeekStartISO())
+  ]).then(function (results) {
+    var record = results[0];
+    var template = results[1];
+    var overrides = results[2];
+    var effectiveDay = Object.assign({}, template[dayKey], overrides[dayKey] || {});
+
+    var initial = record && record.checkin ? record.checkin : {
+      workDay: effectiveDay.workDay,
+      run: effectiveDay.run,
+      runLength: effectiveDay.run === "none" ? null : DEFAULT_RUN_LENGTH,
+      strength: effectiveDay.strength,
+      start: effectiveDay.start,
+      eveningOrder: effectiveDay.eveningOrder,
+      feelings: [],
+      jointPain: null,
+      period: false
+    };
+
+    buildCheckinForm(container, initial, todayISO);
+  });
+}
+
+function buildCheckinForm(container, initial, todayISO) {
+  container.innerHTML = "";
+
+  function field(labelText, groupEl) {
+    var wrap = document.createElement("div");
+    wrap.className = "field-group";
+    var label = document.createElement("p");
+    label.className = "field-label";
+    label.textContent = labelText;
+    wrap.appendChild(label);
+    wrap.appendChild(groupEl);
+    container.appendChild(wrap);
+    return wrap;
+  }
+
+  var workDayGroup = createToggleGroup([["yes", "Yes"], ["no", "No"]], false);
+  workDayGroup.set(initial.workDay ? "yes" : "no");
+  field("Work day", workDayGroup.el);
+
+  var runGroup = createToggleGroup([["none", "None"], ["easy", "Easy"], ["hard", "Hard"], ["long", "Long"]], false);
+  runGroup.set(initial.run);
+  field("Run today", runGroup.el);
+
+  var runLengthGroup = createToggleGroup(RUN_LENGTH_OPTIONS, false);
+  var runLengthWrap = field("Rough run length", runLengthGroup.el);
+  runLengthGroup.set(initial.runLength || DEFAULT_RUN_LENGTH);
+  runLengthWrap.hidden = initial.run === "none";
+
+  runGroup.el.addEventListener("toggle-change", function () {
+    if (runGroup.get() === "none") {
+      runLengthWrap.hidden = true;
+      runLengthGroup.set(null);
+    } else {
+      runLengthWrap.hidden = false;
+      if (!runLengthGroup.get()) runLengthGroup.set(DEFAULT_RUN_LENGTH);
+    }
+  });
+
+  var strengthGroup = createToggleGroup([["heavy", "Heavy"], ["light", "Light"], ["stretch", "Stretch"]], false);
+  strengthGroup.set(initial.strength);
+  field("Strength today", strengthGroup.el);
+
+  var startWrap = document.createElement("div");
+  startWrap.className = "field-group";
+  var startLabel = document.createElement("label");
+  startLabel.textContent = "Training start time";
+  var startInput = document.createElement("input");
+  startInput.type = "time";
+  startInput.value = initial.start;
+  startLabel.appendChild(startInput);
+  startWrap.appendChild(startLabel);
+  container.appendChild(startWrap);
+
+  var eveningGroup = createToggleGroup([["snack-first", "Snack first"], ["dinner-first", "Dinner first"]], false);
+  eveningGroup.set(initial.eveningOrder);
+  field("Evening order", eveningGroup.el);
+
+  var feelingsGroup = createToggleGroup(FEELING_OPTIONS, true);
+  feelingsGroup.set(initial.feelings);
+  field("How I feel", feelingsGroup.el);
+
+  var jointPainOptions = [0, 1, 2, 3, 4, 5].map(function (n) { return [String(n), String(n)]; });
+  var jointPainGroup = createToggleGroup(jointPainOptions, false);
+  if (initial.jointPain !== null && initial.jointPain !== undefined) {
+    jointPainGroup.set(String(initial.jointPain));
+  }
+  field("Joint pain (0–5)", jointPainGroup.el);
+
+  var periodGroup = createToggleGroup([["yes", "Yes"], ["no", "No"]], false);
+  periodGroup.set(initial.period ? "yes" : "no");
+  field("Period today", periodGroup.el);
+
+  var saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "save-btn";
+  saveBtn.textContent = "Save check-in";
+  saveBtn.disabled = jointPainGroup.get() === null;
+  container.appendChild(saveBtn);
+
+  jointPainGroup.el.addEventListener("toggle-change", function () {
+    saveBtn.disabled = jointPainGroup.get() === null;
+  });
+
+  saveBtn.addEventListener("click", function () {
+    var now = new Date();
+    var savedAt = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    var checkinData = {
+      workDay: workDayGroup.get() === "yes",
+      run: runGroup.get(),
+      runLength: runGroup.get() === "none" ? null : runLengthGroup.get(),
+      strength: strengthGroup.get(),
+      start: startInput.value,
+      eveningOrder: eveningGroup.get(),
+      feelings: feelingsGroup.get(),
+      jointPain: Number(jointPainGroup.get()),
+      period: periodGroup.get() === "yes",
+      savedAt: savedAt
+    };
+    FuelDB.saveCheckin(todayISO, checkinData).then(function () {
+      showScreen("home");
+      renderHomeStatus();
+    });
+  });
 }
