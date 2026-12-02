@@ -1,4 +1,4 @@
-const APP_VERSION = "0.7.1";
+const APP_VERSION = "0.7.2";
 const CACHE_NAME = "fuel-to-heal-" + APP_VERSION;
 
 const APP_FILES = [

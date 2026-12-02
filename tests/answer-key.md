@@ -4,7 +4,7 @@ Neutral content for the public repository. It describes "the user" and fake test
 
 **What this is.** An answer key for `buildPlan` and `tests.html`. Each test day lists the **properties** a correct plan must have: which slots exist and when, which tags each slot must or must not have, which rule supplies each "why," and what appears in "Skipped today." It doesn't name specific meals. Rotation and seasons mean several meals can be correct, so a test passes when **every** property holds, whichever meal the engine picked.
 
-Status: decisions D1–D14 approved Dec 1 2026.
+Status: decisions D1–D14 approved Dec 1 2026. T10 and T11 added Dec 1 after the Day 7 review.
 
 ---
 
@@ -53,10 +53,10 @@ Training slots are never placed before 05:30.
 
 An everyday meal is **skipped** if it falls inside the training window (from the first training slot to the recovery slot) or within 90 minutes of a training slot.
 
-**Step 3: take-overs.** When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over. That slot may also use that meal's foods and meals. Its own rules still apply: for example, R3's avoids still apply to a pre-training snack that took over lunch. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
+**Step 3: take-overs.** When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over. Only the pre-training snack, the dinner-first dinner, and the recovery slot can take over a meal; the top-up never does (it's a quick carb, not a meal). If two are equally near, the earlier one takes over. That slot may also use that meal's foods and meals. Its own rules still apply: for example, R3's avoids still apply to a pre-training snack that took over lunch. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
 
 **Extras:**
-- **Extra snack** (R4 or R9): one extra snack, even if both rules are active, placed midway between lunch (or the slot that took over lunch) and the next slot, rounded to 15 minutes.
+- **Extra snack** (R4 or R9): on any day, with or without a session, one extra snack, even if both rules are active, placed midway between lunch (or the slot that took over lunch) and the next slot, rounded to 15 minutes.
 - **R5 add-on:** S − 60m [S − 75m, S − 45m].
 
 **Which items can go in which slot**
@@ -269,13 +269,49 @@ Also: exactly 4 slots; no top-up. The iron meal has to be the pre-training snack
 **Skipped:** R16 (`fermented`, reason "no snack fits today"). The only snack slot is the iron meal, where dairy isn't allowed.
 Pack list (Day 10 test): yes, because it's an office day.
 
+### T10 · Tuesday Dec 15 · rest day, slept badly
+
+Inputs: office day; run `none`; runLength null; strength `stretch`; S none; feelings `slept-badly`; period no.
+Active rules: R9, R13, R1, R7, R16, R19. No session, so no R2, R3, or R6.
+Why this test exists: R9's extra snack applies on any day, not only on training days.
+
+| Slot | Time | Needs | Never | Why |
+| --- | --- | --- | --- | --- |
+| breakfast | 05:45 | protein | high-fat | R7 (R13 if it's an iron slot, though no breakfast food is `iron-strong`) |
+| mid-morning snack | 10:00 | protein | — | R13 if it's an iron slot, otherwise R16 or R19 |
+| lunch | 12:00 | protein | — | R13 if it's an iron slot, otherwise R19 |
+| extra snack (R9) | 13:45 | carb | — | R9 |
+| afternoon snack | 15:30 | protein | — | R13 if it's an iron slot, otherwise R16 or R19 |
+| dinner | 18:30 | protein | — | R13 if it's an iron slot, otherwise R19 |
+
+Also: exactly 6 slots; exactly two slots have `iron-strong` (R13), one of them the R1 iron meal with `vitamin-c`. Skipped: none.
+
+### T11 · Saturday Dec 12 · day off, long run over 75 minutes at 09:00
+
+Inputs: **not** an office day; run `long`; runLength `over-75`; strength `stretch`; S 09:00 (E 10:30); `snack-first`; feelings none; period no.
+Active rules: R3, R4, R2, R6, R17, R1, R7, R16, R19.
+Why this test exists: the top-up must never take over a meal, and a long run over 60 minutes counts as hard.
+
+Timeline: pre-training 06:30, top-up 08:15, recovery 11:00. Breakfast 08:00 is skipped and taken over by the pre-training snack (90 minutes away; the top-up is nearer but can't take over). The mid-morning snack 10:00 is skipped. Lunch 12:00 is skipped and taken over by recovery. The extra snack (R4) is midway between recovery 11:00 and the afternoon snack 15:30.
+
+| Slot | Time | Needs | Never | Why |
+| --- | --- | --- | --- | --- |
+| pre-training snack (takes over breakfast) | 06:30 | carb, protein | high-fiber, high-fat | R3 |
+| top-up | 08:15 | fast-carb | high-fiber, high-fat | R4 |
+| recovery (takes over lunch) | 11:00 | carb, protein, fluid | alcohol, iron-strong | R6 |
+| extra snack (R4) | 13:15 | protein | iron-strong (inside E + 6h, which runs to 16:30) | R16 or R19 |
+| afternoon snack | 15:30 | protein | iron-strong | R16 or R19 |
+| dinner | 18:30 | iron-strong, vitamin-c (the R1 iron meal) | — | R2 |
+
+Also: exactly 6 slots, with the `hard` portion text at the meals before and after the run. Skipped: none.
+
 ---
 
 ## 6. Extra checks for Day 9
 
 - **Rotation:** run T3 twice, with the first run saved as "yesterday." No slot repeats yesterday's item in the same slot when another item fits every rule.
 - **Seasons:** run T5 with the date moved to Tuesday Jul 13 2027. No item is out of season, and the plan still meets every T5 property. Gentle iron options exist year-round (for example lean beef at lunch, and sardines as a single-food snack).
-- **Fallback list:** `tests.html` lists every slot that used the fallback. In T1–T9 and T5b that list should be empty.
+- **Fallback list:** `tests.html` lists every slot that used the fallback. In T1–T11 and T5b that list should be empty.
 
 ---
 

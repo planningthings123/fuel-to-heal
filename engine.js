@@ -83,9 +83,11 @@ var FuelEngine = (function () {
     return isHardOrLongOver60(checkin) || hasFeeling(checkin, "light-headed");
   }
 
-  function wantsExtraSnack(checkin) {
-    // R4, or R9 (low-energy / slept-badly).
-    return isHardOrLongOver60(checkin) || hasFeeling(checkin, "low-energy") || hasFeeling(checkin, "slept-badly");
+  function wantsExtraSnack(checkin, sessionPlanned) {
+    // R4 needs a session; R9 (low-energy / slept-badly) applies on any day.
+    var r4Active = sessionPlanned && isHardOrLongOver60(checkin);
+    var r9Active = hasFeeling(checkin, "low-energy") || hasFeeling(checkin, "slept-badly");
+    return r4Active || r9Active;
   }
 
   // Builds the whole day's timeline fresh from one check-in, with no
@@ -147,10 +149,14 @@ var FuelEngine = (function () {
     }
 
     // Nearest training slot to an anchor time; ties go to the earlier slot.
+    // Only the pre-training snack, the dinner-first dinner, and the
+    // recovery slot can take over a meal — the top-up never does, since
+    // it's a quick carb, not a meal.
     function nearestTrainingSlot(anchorMinutes) {
+      var eligible = trainingSlots.filter(function (s) { return s.slot !== "top-up"; });
       var best = null;
       var bestDist = Infinity;
-      trainingSlots.forEach(function (s) {
+      eligible.forEach(function (s) {
         var dist = Math.abs(anchorMinutes - s.time);
         if (dist < bestDist || (dist === bestDist && best !== null && s.time < best.time)) {
           bestDist = dist;
@@ -201,7 +207,7 @@ var FuelEngine = (function () {
     }
 
     var extraSnack = null;
-    if (sessionPlanned && wantsExtraSnack(checkin)) {
+    if (wantsExtraSnack(checkin, sessionPlanned)) {
       var lunchAnchorTime = lunchMin;
       var tookOverLunchSlot = trainingSlots.filter(function (s) {
         return s.tookOver && s.tookOver.indexOf("lunch") !== -1;

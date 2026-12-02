@@ -346,6 +346,44 @@ runTest({
   ]
 });
 
+// ---- T10 ----
+runTest({
+  name: "T10 - Tuesday rest day, slept badly",
+  date: "2026-12-15",
+  checkin: { workDay: true, run: "none", runLength: null, strength: "stretch", start: null, eveningOrder: "snack-first", feelings: ["slept-badly"], jointPain: 0, period: false },
+  fromTime: null,
+  earlierPlan: null,
+  expectedSession: null,
+  expectedR5AddOnRange: null,
+  expectedSlots: [
+    { slot: "breakfast", time: "05:45" },
+    { slot: "snack", time: "10:00" },
+    { slot: "lunch", time: "12:00" },
+    { slot: "snack", time: "13:45" },
+    { slot: "snack", time: "15:30" },
+    { slot: "dinner", time: "18:30" }
+  ]
+});
+
+// ---- T11 ----
+runTest({
+  name: "T11 - Saturday day off, long run over 75 min at 09:00",
+  date: "2026-12-12",
+  checkin: { workDay: false, run: "long", runLength: "over-75", strength: "stretch", start: "09:00", eveningOrder: "snack-first", feelings: [], jointPain: 0, period: false },
+  fromTime: null,
+  earlierPlan: null,
+  expectedSession: { start: "09:00", end: "10:30" },
+  expectedR5AddOnRange: null,
+  expectedSlots: [
+    { slot: "pre-training", time: "06:30", tookOver: "breakfast" },
+    { slot: "top-up", time: "08:15" },
+    { slot: "recovery", time: "11:00", tookOver: "lunch" },
+    { slot: "snack", time: "13:15" },
+    { slot: "snack", time: "15:30" },
+    { slot: "dinner", time: "18:30" }
+  ]
+});
+
 console.log("");
 console.log(passCount + " / " + totalCount + " test days passed.");
 console.log("");
