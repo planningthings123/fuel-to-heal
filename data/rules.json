@@ -39,7 +39,8 @@
     "prioritize": [
       { "action": "next-slot-tags", "tags": ["carb", "fluid", "salty"] },
       { "action": "require-slot", "slot": "pre-training", "ifSessionPlanned": true },
-      { "action": "require-slot", "slot": "top-up", "ifSessionPlanned": true }
+      { "action": "require-slot", "slot": "top-up", "ifSessionPlanned": true },
+      { "tag": "fast-carb", "placement": "top-up", "ifSessionPlanned": true }
     ],
     "avoid": [],
     "why": "Light-headedness has several causes, including too little food or fluid. Food, fluid, and a little salt are a sensible first step.",
@@ -153,7 +154,7 @@
   {
     "id": "R4",
     "group": "training",
-    "when": { "run": "hard", "or": { "run": "long", "durationMinutesAtLeast": 60 } },
+    "when": { "run": "hard", "or": { "run": "long", "runLengthIn": ["60-75", "over-75"] } },
     "prioritize": [
       { "tag": "fast-carb", "placement": "top-up" },
       { "action": "add-slot", "slot": "snack" },
@@ -214,7 +215,10 @@
     "prioritize": [{ "tag": "iron-strong", "placement": "before-training-or-6h-after" }],
     "avoid": [{ "tag": "iron-strong", "window": "0-6h-after-training" }],
     "why": "The body absorbs less iron for a few hours after training.",
-    "sources": ["https://link.springer.com/article/10.1007/s40279-023-01874-5"],
+    "sources": [
+      "https://link.springer.com/article/10.1007/s40279-023-01874-5",
+      "https://pubmed.ncbi.nlm.nih.gov/35661896/"
+    ],
     "evidence": "moderate",
     "studiedInWomen": "mixed"
   },
@@ -235,7 +239,7 @@
   {
     "id": "R17",
     "group": "training",
-    "when": { "sessionIntensity": "hard" },
+    "when": { "run": "hard", "or": { "run": "long", "runLengthIn": ["60-75", "over-75"] } },
     "prioritize": [{ "tag": "fluid", "placement": "recovery" }],
     "avoid": [{ "tag": "alcohol", "window": "recovery" }],
     "why": "Alcohol can slow recovery after hard sessions.",
@@ -312,5 +316,24 @@
     ],
     "evidence": "promising",
     "studiedInWomen": "mixed"
+  },
+  {
+    "id": "R19",
+    "group": "daily",
+    "when": { "always": true },
+    "prioritize": [
+      { "tag": "protein", "placement": "breakfast" },
+      { "tag": "protein", "placement": "snack" },
+      { "tag": "protein", "placement": "lunch" },
+      { "tag": "protein", "placement": "dinner" },
+      { "tag": "protein", "placement": "recovery" }
+    ],
+    "avoid": [],
+    "why": "Spreading protein through the day helps muscles repair.",
+    "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
+    "evidence": "strong",
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01",
+    "showWhenSkipped": false
   }
 ]

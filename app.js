@@ -155,7 +155,7 @@ function renderUsualWeek() {
       var day = template[dayKey];
       var li = document.createElement("li");
       li.textContent = WEEK_DAY_LABELS[dayKey] + ": " +
-        (day.workDay ? "work day" : "day off") + ", run " + day.run +
+        (day.workDay ? "office day" : "home or off") + ", run " + day.run +
         ", strength " + day.strength + ", starts " + day.start +
         ", " + (day.eveningOrder === "dinner-first" ? "dinner first" : "snack first");
       container.appendChild(li);
@@ -270,7 +270,7 @@ function buildDayRow(dayKey, template, override, weekStart, dayIndex) {
   workDayInput.type = "checkbox";
   workDayInput.checked = !!effective.workDay;
   workDayLabel.appendChild(workDayInput);
-  workDayLabel.appendChild(document.createTextNode(" Work day"));
+  workDayLabel.appendChild(document.createTextNode(" Office day"));
   row.appendChild(workDayLabel);
 
   var runLabel = document.createElement("label");
@@ -593,7 +593,11 @@ function buildCheckinForm(container, initial, todayISO) {
 
   var workDayGroup = createToggleGroup([["yes", "Yes"], ["no", "No"]], false);
   workDayGroup.set(initial.workDay ? "yes" : "no");
-  field("Work day", workDayGroup.el);
+  var workDayWrap = field("Office day", workDayGroup.el);
+  var workDayHint = document.createElement("p");
+  workDayHint.className = "screen-hint";
+  workDayHint.textContent = "No for work-from-home days and days off.";
+  workDayWrap.appendChild(workDayHint);
 
   var runGroup = createToggleGroup([["none", "None"], ["easy", "Easy"], ["hard", "Hard"], ["long", "Long"]], false);
   runGroup.set(initial.run);

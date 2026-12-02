@@ -129,7 +129,7 @@
   {
     "id": "yogurt-banana-recovery",
     "name": "Yogurt with banana",
-    "slots": ["snack"],
+    "slots": ["snack", "pre-training"],
     "foods": ["greek-yogurt", "banana"],
     "portionsByDayType": { "noRun": "at least 1 palm yogurt, 1 cupped hand banana", "easy": "at least 1 palm yogurt, 1 cupped hand banana", "hard": "at least 1 palm yogurt, 1-2 cupped hands banana" },
     "inSeason": "all",

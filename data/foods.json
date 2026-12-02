@@ -539,7 +539,7 @@
     "id": "greek-yogurt",
     "name": "Greek yogurt",
     "tags": ["protein", "fermented", "iron-blocker"],
-    "slots": ["snack"],
+    "slots": ["snack", "pre-training"],
     "portion": { "unit": "palm", "amount": 1, "household": "¾ to 1 cup" },
     "inSeason": "all",
     "forms": ["chilled"],

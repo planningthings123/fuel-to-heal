@@ -64,6 +64,7 @@ db.js                 IndexedDB helpers (save/load day records, settings, export
 manifest.json         install info and icon
 service-worker.js     offline caching and APP_VERSION
 tests.html            runs the test days with fake data; shows pass/fail (not linked from the app)
+tests/answer-key.md   the test days and properties tests.html checks against
 data/foods.json       foods and drinks with tags, portions, seasons, sources
 data/meals.json       ~20 meal templates with pairing tips
 data/rules.json       safety checks and rules, each with a group
@@ -161,9 +162,9 @@ A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine ma
   "sources": ["..."], "evidence": "moderate", "studiedInWomen": "mixed", "lastChecked": "2026-12-01"
 }
 ```
-`group` is one of `safety`, `slot`, `body`, `training`, `daily`. A rule with both a timing part and a food part (dinner first) is stored as two entries, one `slot` and one `training`. Within a group, the order of rules in the file is their priority (first wins).
+`group` is one of `safety`, `slot`, `body`, `training`, `daily`. A rule with both a timing part and a food part (dinner first) is stored as two entries, one `slot` and one `training`. Within a group, the order of rules in the file is their priority (first wins). A rule may add `"showWhenSkipped": false` so a dropped prioritize request from it never appears in "Skipped today" (used by R19, so a day with no natural protein slot left doesn't nag about it).
 
-**What counts as training.** For R2 (iron timing) and the slot layout, a training session is a run or a heavy strength session. Light strength and stretching don't count.
+**What counts as training.** For R2 (iron timing) and the slot layout, a training session is a run or a heavy strength session. Light strength and stretching don't count. R4 and R17 use a narrower condition — a hard run, or a long run over 60 minutes — and heavy strength never satisfies it; see "How a day's plan is built" for why that's checked against `runLength` rather than a raw minutes figure.
 
 **The iron meal.** The 1-hour spacing for `iron-blocker` foods applies only around the specific meal chosen to satisfy R1 (the day's `iron-strong` meal), not around every food that happens to contain some iron.
 
@@ -184,24 +185,36 @@ A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine ma
 
 ## How a day's plan is built
 
-Build this as **one function**, for example `buildPlan(date, checkin, fromTime)`. The morning plan, the mid-day re-check (rest of today only), and Tomorrow all call it with different inputs.
+Build this as **one function**, for example `buildPlan(date, checkin, fromTime)`. The morning plan, the mid-day re-check, and Tomorrow all call it with different inputs. The function always re-evaluates every rule against the given check-in; a re-check only ever changes the rest of today — slots at or before `fromTime` stay exactly as already planned, and still count toward rules (an iron meal already eaten still counts toward R13, for example).
 
 1. **Safety checks** run first (from saved history). If one fires, show a "see a doctor" or "talk to your physio" note **above** the plan. The plan still shows underneath.
-2. **Slot rules set the slots.** Training day: breakfast, mid-morning snack, lunch, pre-training snack (2–3 h before), optional top-up (30–60 min before), and recovery meal after. "Dinner first" evenings: dinner becomes the pre-training meal (at least 2 h before a hard run, 1.5 h before an easy one), followed by a recovery snack. No-run day: breakfast, snack, lunch, snack, dinner. Slots are placed relative to training time, never at fixed clock times. Cancelled training removes the top-up and turns the pre-training snack into a normal snack; moved training shifts all training slots.
+2. **Training slots first, everyday meals around them.** Training meals are like booked appointments: they go in the diary first, and everyday meals fill whatever gaps are left.
+   - **Session length.** A session's end time is its start time plus its length. Length comes from the check-in's `runLength`, using the top of the checked-in range: `under-30` → 30 min, `30-60` → 60, `60-75` → 75, `over-75` → 90. Heavy strength alone is 60 min; a run plus heavy strength adds 30 min to the run's length. (This is also why R4 and R17's "hard run, or a long run over 60 minutes" condition checks `runLength` directly — `60-75` or `over-75` — rather than a raw minutes figure: comparing minutes would wrongly count a `30-60` run, whose length rounds up to 60, as being over 60.)
+   - **Training slots** exist only on a day with a run or heavy strength:
+     - Snack-first evenings: pre-training snack 2–3 h before the start; an optional top-up 30–60 min before (only when it exists — see below); a recovery meal 0–1 h after the end.
+     - Dinner-first evenings: dinner becomes the pre-training meal, at least 2 h before a hard run or 1.5 h before an easy one; the same top-up rule; a recovery snack 0–1 h after the end.
+     - Training slots are never placed before 5:30am.
+   - **The top-up** exists only when R4 (a hard run, or a long run over 60 minutes) or R8 (light-headed, with a session still planned) asks for one. When R8 is the only one asking, it asks for a quick carb (`fast-carb`) there, the same tag R4 asks for.
+   - **Everyday meals** sit at anchor times that depend on whether today is an office day (`workDay`, labelled "Office day" in the app, also controls the work-day pack list): breakfast 5:45am on an office day, 8:00am otherwise; the mid-morning snack 10:00am, lunch 12:00pm, the afternoon snack 3:30pm, and dinner 6:30pm every day.
+   - **Skipping and taking over.** An everyday meal is skipped if it falls inside the training window (the first training slot through the recovery slot) or within 90 minutes of any training slot. When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over — that slot may also use the taken-over meal's own foods and meals, but its own avoid rules still apply on top. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
+   - **Extra snack** (from R4 or R9): at most one extra snack a day, even when both rules ask for one, placed midway between lunch (or whatever took it over) and the next slot.
+   - **The R5 add-on** (gelatin, before heavy strength) is not a slot: it sits 45–75 min before the session, has no "why" of its own (R5's own text is shown beside it instead), is never counted in a slot list, and never creates a top-up — but avoid rules still apply to it.
+   - **Cancelled or moved training.** A cancelled session removes every training slot; the everyday meals return to their normal anchor times, including a normal dinner (never just "drop the top-up and keep a pre-training snack"). A moved session shifts all its training slots to the new time.
 3. **Collect active rules.** Each active `body`, `training`, and `daily` rule adds "prioritize" and "avoid" tags to particular slots, remembering which rule and group each came from.
 4. **Fill each slot** with a meal (or 1–2 foods for snacks) that is in season, passes the pairing check, skips disliked foods, and isn't yesterday's item. Apply the rule priority:
    - **a. Try for everything first.** Look for a candidate with every prioritized tag and no avoided tag. If one exists, use it; no rule loses.
    - **b. Avoid always wins.** A tag that is avoided in a slot is never added there, even if another rule prioritizes it. Remove those prioritize requests and record them as skipped.
    - **c. Drop by group.** If nothing fits, drop prioritize requests one at a time, lowest group first: `daily`, then `training`, then `body`. Within a group, drop the rule listed last in `rules.json` first. Retry after each drop. Never drop an avoid.
    - **d. Fallback.** If nothing fits even with every prioritize request dropped, use water plus a `gut-gentle` carb that breaks no avoid rule, and show "No perfect match: worth adding a food." List these cases in `tests.html` so the user can add foods.
+   - R11 (period) and R13 (no-run day) both ask for a second `iron-strong` slot, but they don't stack: at most two slots in a day are ever asked to have `iron-strong`.
 5. **Pairing check:** flag any `iron-blocker` in the same meal as, or within 1 hour after, the day's iron meal. Show a tip, never a warning.
 6. **Portions** come from the day type: hand sizes plus a household amount. Always phrase them as "at least." Never show calories or daily totals.
-7. **The "why" line.** Every slot shows exactly one plain-English "why," copied from the `why` field of the highest-priority rule that shaped that slot: safety, then body, then training, then daily; within a group, the rule listed first in `rules.json`. A slot that only got a fallback food shows the fallback note instead. Never leave a slot without a "why."
-8. **Save and explain.** Store each slot's meal, its `whyRuleId`, and every skipped request in the day record. Today shows one short "Skipped today" line naming the food and the reason, for example "Skipped today: fermented food (stomach unsettled)."
+7. **The "why" line.** Every slot shows exactly one plain-English "why." To pick it: (a) a rule whose **prioritize** request that slot actually satisfies always wins over a rule whose **avoid** is merely active there; (b) within that, rank by group — safety, then body, then training, then daily — and within a group, the rule listed first in `rules.json` wins; (c) a rule that applies "all day" (currently R10) only ever supplies the why for the first slot of the plan; (d) R2 (iron timing) counts as satisfied by whichever pre-session slot holds the day's R1 iron meal. A slot that only got a fallback food shows the fallback note instead. Never leave a slot without a "why."
+8. **Save and explain.** Store each slot's meal, its `whyRuleId`, and every skipped request in the day record. Today shows one short "Skipped today" line naming the food and the reason, for example "Skipped today: fermented food (stomach unsettled)" — except a dropped request from a rule marked `showWhenSkipped: false`, which never appears there.
 
 An analogy for the priority: the rules are referees. Safety speaks first. A "no" from any referee beats a "please add" from another. When two want different things added and only one fits, the senior group wins. But first, look for an option that keeps every referee happy.
 
-`data/rules.json` is the source of truth for the specific rules: 3 safety checks (S1–S3) and 18 rules (R1–R18). They are written on Day 2 from the tables the user provides.
+`data/rules.json` is the source of truth for the specific rules: 3 safety checks (S1–S3) and 19 rules (R1–R19, with R18 stored as R18a and R18b). They are written on Day 2 from the tables the user provides, with later additions and fixes layered on afterward.
 
 ## Screens
 
@@ -209,13 +222,15 @@ Today (home: safety note, meals, "Skipped today" line) · Check-in (morning and 
 
 `data/week.json` only seeds the weekly template into IndexedDB the first time the app runs. After that, the template lives in IndexedDB and is edited in the app (Week screen, or viewed read-only in Settings as "My usual week") — the file itself is never read again.
 
+The work-day pack list on Tomorrow only appears when tomorrow is an office day (`workDay`); a long run the night before a day off or work-from-home day gets no pack list.
+
 Supplements are **not** part of version 1. Do not build supplement settings, scheduling, buy lists, or reminders.
 
 ## Check-in inputs (all taps)
 
 | Input | Options | When |
 | --- | --- | --- |
-| Work day | Yes / No | Morning (prefilled), night before |
+| Office day | Yes / No | Morning (prefilled), night before |
 | Run today | None, Easy, Hard, Long (+ rough length) | Morning (prefilled), night before |
 | Strength today | Heavy strength, Light strength, Stretch | Morning (prefilled), night before |
 | Training start time | Time picker, default 6:30pm | Morning (prefilled) |
@@ -245,15 +260,9 @@ Long runs under about 60 minutes use easy-day portions plus a top-up. Hard runs 
 
 Version 1 is full. New ideas go to version 1.5 (lessons library, experiments, weekly patterns) or version 2.
 
-## Test days (fake data)
+## Test days
 
-- Monday, dinner first at 5:30pm, easy run 7:30pm, heavy strength: iron lunch from microwaved leftovers with vitamin C; yogurt snack well after lunch; gut-gentle early dinner; recovery snack after; optional gelatin about 1 h before strength.
-- Wednesday, hard run 6:30pm, light-headed in the morning: carb + fluid + salty breakfast; iron lunch; pre-training snack about 4pm; top-up about 5:45pm; recovery dinner.
-- Thursday, no run, heavy strength, period: iron-strong food at two meals before the evening session; no top-up.
-- Friday night before a Saturday long run: low-fiber carb dinner, no alcohol; quick-carb breakfast on the pack list.
-- Conflict — Tuesday, no run, heavy strength (counts as training), period, stomach unsettled: no fermented food (avoid wins) and a "Skipped today" line; iron-strong food in two different slots, both before the session starts, each gut-gentle; no beans or lentils; nothing iron-strong in the 6 hours after the session. Keep the fallback as its own test: if no second gut-gentle iron option fits, that request is skipped with a note.
-- Conflict — Wednesday, hard run 6:30pm, light-headed and stomach unsettled: pre-training snack satisfies every rule (for example pretzels and water), so nothing is skipped; no fermented or high-fiber food before the run.
-- Conflict — Friday, training cancelled at 2pm, light-headed: no top-up slot; the next snack still gets carb + fluid + salty; earlier meals unchanged.
+See [`tests/answer-key.md`](tests/answer-key.md) for the full set of test days (T1–T9, plus a T5b fallback variant) and the properties (G1–G12) every plan must satisfy. It replaces the short test-day list that used to live here, now that the engine's exact behavior is decided in more detail than a one-line description can carry.
 
 ## Safety behavior in the app
 
