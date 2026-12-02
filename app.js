@@ -511,6 +511,33 @@ function createToggleGroup(options, multi) {
   };
 }
 
+var SLOT_LABELS = {
+  breakfast: "Breakfast",
+  snack: "Snack",
+  lunch: "Lunch",
+  "pre-training": "Pre-training snack",
+  "top-up": "Top-up",
+  dinner: "Dinner",
+  recovery: "Recovery"
+};
+
+function renderTodayTimeline(checkin) {
+  var el = document.getElementById("home-timeline");
+  if (!el) return;
+  el.innerHTML = "";
+  if (!checkin) return;
+  var plan = FuelEngine.buildPlan(getLocalDateISO(new Date()), checkin, null, null);
+  if (!plan.slots.length) return;
+  var ul = document.createElement("ul");
+  ul.className = "checklist plain-list";
+  plan.slots.forEach(function (s) {
+    var li = document.createElement("li");
+    li.textContent = formatTime12h(s.time) + " — " + (SLOT_LABELS[s.slot] || s.slot);
+    ul.appendChild(li);
+  });
+  el.appendChild(ul);
+}
+
 function renderHomeStatus() {
   var el = document.getElementById("home-checkin-status");
   if (!el) return;
@@ -541,6 +568,7 @@ function renderHomeStatus() {
       });
       el.appendChild(startBtn);
     }
+    renderTodayTimeline(record && record.checkin ? record.checkin : null);
   });
 }
 

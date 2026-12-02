@@ -111,11 +111,11 @@
     "group": "slot",
     "when": { "planChange": "cancelled" },
     "prioritize": [
-      { "action": "remove-slot", "slot": "top-up" },
-      { "action": "convert-slot", "from": "pre-training", "to": "snack" }
+      { "action": "remove-all-training-slots" },
+      { "action": "remove-r5-add-on" }
     ],
     "avoid": [],
-    "why": "No session, so no pre-training fuel needed.",
+    "why": "No session, so the everyday meals return to their normal times.",
     "sources": ["app-logic"],
     "evidence": "n/a",
     "studiedInWomen": "n/a"

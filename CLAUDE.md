@@ -59,7 +59,8 @@ The service worker keeps a cached copy of the app on the phone. Without a versio
 ```
 index.html            screens (single page, sections shown and hidden)
 style.css             look and layout
-app.js                plan engine: builds the day from check-in + rules + meals + foods
+app.js                screens: calls engine.js and db.js, no plan logic of its own
+engine.js             pure plan-building logic (buildPlan); no DOM, no IndexedDB; also runs in Node
 db.js                 IndexedDB helpers (save/load day records, settings, export/import)
 manifest.json         install info and icon
 service-worker.js     offline caching and APP_VERSION
@@ -185,7 +186,9 @@ A slot can add one drink: to satisfy a `fluid` or `salty` request, the engine ma
 
 ## How a day's plan is built
 
-Build this as **one function**, for example `buildPlan(date, checkin, fromTime)`. The morning plan, the mid-day re-check, and Tomorrow all call it with different inputs. The function always re-evaluates every rule against the given check-in; a re-check only ever changes the rest of today — slots at or before `fromTime` stay exactly as already planned, and still count toward rules (an iron meal already eaten still counts toward R13, for example).
+Build this as **one function**, `buildPlan(date, checkin, fromTime, earlierPlan)`, in `engine.js` (pure logic — no screen or IndexedDB code, so it also runs in Node for `tests/timeline-check.js` and `tests.html`). The morning plan, the mid-day re-check, and Tomorrow all call it with different inputs. The function always re-evaluates every rule against the given check-in; a re-check only ever changes the rest of today — slots at or before `fromTime` stay exactly as in `earlierPlan`, and still count toward rules (an iron meal already eaten still counts toward R13, for example).
+
+The formulas below (S − 2h30, S − 45m, E + 30m, and so on) are exact targets to compute, not ranges — `buildPlan` always produces one specific time. `tests/answer-key.md`'s bracketed ranges are test tolerances for checking that result, not something to compute. The plan carries the session's own start/end as `session: {start, end}`, separate from `trainingWindow: {start, end}` (the first training slot through the recovery slot) — the two can differ, and the skip rule below always uses `trainingWindow`, never `session`.
 
 1. **Safety checks** run first (from saved history). If one fires, show a "see a doctor" or "talk to your physio" note **above** the plan. The plan still shows underneath.
 2. **Training slots first, everyday meals around them.** Training meals are like booked appointments: they go in the diary first, and everyday meals fill whatever gaps are left.
@@ -196,10 +199,10 @@ Build this as **one function**, for example `buildPlan(date, checkin, fromTime)`
      - Training slots are never placed before 5:30am.
    - **The top-up** exists only when R4 (a hard run, or a long run over 60 minutes) or R8 (light-headed, with a session still planned) asks for one. When R8 is the only one asking, it asks for a quick carb (`fast-carb`) there, the same tag R4 asks for.
    - **Everyday meals** sit at anchor times that depend on whether today is an office day (`workDay`, labelled "Office day" in the app, also controls the work-day pack list): breakfast 5:45am on an office day, 8:00am otherwise; the mid-morning snack 10:00am, lunch 12:00pm, the afternoon snack 3:30pm, and dinner 6:30pm every day.
-   - **Skipping and taking over.** An everyday meal is skipped if it falls inside the training window (the first training slot through the recovery slot) or within 90 minutes of any training slot. When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over — that slot may also use the taken-over meal's own foods and meals, but its own avoid rules still apply on top. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
+   - **Skipping and taking over.** An everyday meal is skipped if it falls inside the training window (the first training slot through the recovery slot, inclusive) or within 90 minutes of any training slot — 90 minutes exactly still counts as "within." When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over (a tie goes to the earlier training slot) — that slot may also use the taken-over meal's own foods and meals, but its own avoid rules still apply on top. A skipped snack is just dropped, with no take-over. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
    - **Extra snack** (from R4 or R9): at most one extra snack a day, even when both rules ask for one, placed midway between lunch (or whatever took it over) and the next slot.
    - **The R5 add-on** (gelatin, before heavy strength) is not a slot: it sits 45–75 min before the session, has no "why" of its own (R5's own text is shown beside it instead), is never counted in a slot list, and never creates a top-up — but avoid rules still apply to it.
-   - **Cancelled or moved training.** A cancelled session removes every training slot; the everyday meals return to their normal anchor times, including a normal dinner (never just "drop the top-up and keep a pre-training snack"). A moved session shifts all its training slots to the new time.
+   - **Cancelled or moved training.** A cancelled session removes every training slot and the R5 add-on; the everyday meals return to their normal anchor times, including a normal dinner (never just "drop the top-up and keep a pre-training snack"). A moved session shifts all its training slots to the new time.
 3. **Collect active rules.** Each active `body`, `training`, and `daily` rule adds "prioritize" and "avoid" tags to particular slots, remembering which rule and group each came from.
 4. **Fill each slot** with a meal (or 1–2 foods for snacks) that is in season, passes the pairing check, skips disliked foods, and isn't yesterday's item. Apply the rule priority:
    - **a. Try for everything first.** Look for a candidate with every prioritized tag and no avoided tag. If one exists, use it; no rule loses.

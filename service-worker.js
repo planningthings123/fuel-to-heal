@@ -1,4 +1,4 @@
-const APP_VERSION = "0.6.1";
+const APP_VERSION = "0.7.1";
 const CACHE_NAME = "fuel-to-heal-" + APP_VERSION;
 
 const APP_FILES = [
@@ -7,6 +7,7 @@ const APP_FILES = [
   "./style.css",
   "./app.js",
   "./db.js",
+  "./engine.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
