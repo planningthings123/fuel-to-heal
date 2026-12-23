@@ -589,7 +589,13 @@ var SKIP_TAG_LABELS = {
   "fermented": "fermented food",
   "iron-strong": "iron-rich food",
   "iron-blocker": "iron-blocking food",
-  "vitamin-c": "a vitamin C food"
+  "vitamin-c": "a vitamin C food",
+  "protein": "protein",
+  "carb": "a carb",
+  "fast-carb": "a quick carb",
+  "fluid": "a drink",
+  "salty": "something salty",
+  "gut-gentle": "a gentle option"
 };
 var SKIP_REASON_LABELS = {
   "avoided by R10": "stomach unsettled"
@@ -607,11 +613,40 @@ function renderPlanSlots(plan, ruleMeta) {
   if (!el) return;
   el.innerHTML = "";
   if (!plan || !plan.slots || !plan.slots.length) return;
+
+  // Merge the R5 add-on into the same time-ordered list as the slots,
+  // rather than always tacking it on after the last meal.
+  var rows = plan.slots.map(function (s) { return { time: s.time, slot: s }; });
+  if (plan.r5AddOn) rows.push({ time: plan.r5AddOn.time, addOn: plan.r5AddOn });
+  rows.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+
   var ul = document.createElement("ul");
   ul.className = "checklist plain-list plan-list";
-  plan.slots.forEach(function (s) {
+  rows.forEach(function (row) {
     var li = document.createElement("li");
 
+    if (row.addOn) {
+      li.className = "plan-r5-addon";
+      var addOnWhy = ruleMeta && ruleMeta.R5 && ruleMeta.R5.why;
+      var addOnHeading = document.createElement("p");
+      addOnHeading.className = "plan-slot-heading";
+      addOnHeading.textContent = formatTime12h(row.addOn.time) + " — " + row.addOn.items.map(function (i) { return i.name; }).join(" + ");
+      li.appendChild(addOnHeading);
+      var addOnPortion = document.createElement("p");
+      addOnPortion.className = "plan-slot-portion";
+      addOnPortion.textContent = row.addOn.portion;
+      li.appendChild(addOnPortion);
+      if (addOnWhy) {
+        var addOnWhyP = document.createElement("p");
+        addOnWhyP.className = "plan-slot-why";
+        addOnWhyP.textContent = "Why: " + addOnWhy;
+        li.appendChild(addOnWhyP);
+      }
+      ul.appendChild(li);
+      return;
+    }
+
+    var s = row.slot;
     var heading = document.createElement("p");
     heading.className = "plan-slot-heading";
     var headingText = formatTime12h(s.time) + " — " + (SLOT_LABELS[s.slot] || s.slot);
@@ -639,17 +674,6 @@ function renderPlanSlots(plan, ruleMeta) {
     ul.appendChild(li);
   });
   el.appendChild(ul);
-
-  if (plan.r5AddOn) {
-    var addOnP = document.createElement("p");
-    addOnP.className = "plan-r5-addon";
-    var addOnWhy = ruleMeta && ruleMeta.R5 && ruleMeta.R5.why;
-    addOnP.textContent = formatTime12h(plan.r5AddOn.time) + " — " +
-      plan.r5AddOn.items.map(function (i) { return i.name; }).join(" + ") +
-      " (" + plan.r5AddOn.portion + ")" +
-      (addOnWhy ? " — " + addOnWhy : "");
-    el.appendChild(addOnP);
-  }
 }
 
 function renderSkippedLine(plan, ruleMeta) {
@@ -661,10 +685,18 @@ function renderSkippedLine(plan, ruleMeta) {
     var meta = ruleMeta && ruleMeta[entry.ruleId];
     return !(meta && meta.showWhenSkipped === false);
   });
-  if (!shown.length) return;
+  // Each rule appears at most once, even if its request was dropped at
+  // more than one slot.
+  var seenRules = {};
+  var deduped = shown.filter(function (entry) {
+    if (seenRules[entry.ruleId]) return false;
+    seenRules[entry.ruleId] = true;
+    return true;
+  });
+  if (!deduped.length) return;
   var p = document.createElement("p");
   p.className = "skipped-line";
-  p.textContent = "Skipped today: " + shown.map(friendlySkipLabel).join("; ");
+  p.textContent = "Skipped today: " + deduped.map(friendlySkipLabel).join("; ");
   el.appendChild(p);
 }
 

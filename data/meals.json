@@ -93,7 +93,7 @@
   {
     "id": "chicken-rice-bowl",
     "name": "Chicken and rice bowl",
-    "slots": ["dinner"],
+    "slots": ["lunch", "dinner"],
     "foods": ["chicken", "rice-white"],
     "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand", "easy": "at least 1 palm, 1-2 cupped hands", "hard": "at least 1-1.5 palms, 2-3 cupped hands" },
     "inSeason": "all",

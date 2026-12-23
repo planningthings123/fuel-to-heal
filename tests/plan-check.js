@@ -15,6 +15,7 @@ var foodsById = {};
 foods.forEach(function (f) { foodsById[f.id] = f; });
 
 var mealTagsById = {};
+var mealFoodsById = {};
 meals.forEach(function (m) {
   var set = {};
   m.foods.forEach(function (fid) {
@@ -22,11 +23,14 @@ meals.forEach(function (m) {
     if (f) (f.tags || []).forEach(function (t) { set[t] = true; });
   });
   mealTagsById[m.id] = Object.keys(set);
+  mealFoodsById[m.id] = m.foods;
 });
 
 function tagsForSlot(slot) {
-  if (slot.mealId) return mealTagsById[slot.mealId] || [];
   var set = {};
+  if (slot.mealId) {
+    (mealTagsById[slot.mealId] || []).forEach(function (t) { set[t] = true; });
+  }
   (slot.foodIds || []).forEach(function (fid) {
     var f = foodsById[fid];
     if (f) (f.tags || []).forEach(function (t) { set[t] = true; });
@@ -53,6 +57,162 @@ function sameSkipped(actual, expected) {
   });
 }
 
+function toMin(hhmm) {
+  var parts = hhmm.split(":");
+  return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+}
+
+// Is there any in-season, non-disliked meal or food for this slot type that
+// carries `tag`? Used by G11 to tell a real drop (nothing could have had
+// protein) from a bug (something could have, but didn't).
+function anyOptionWithTag(slotType, month, disliked, tag) {
+  var hasIt = meals.some(function (m) {
+    if (m.slots.indexOf(slotType) === -1) return false;
+    if (m.inSeason !== "all" && m.inSeason.indexOf(month) === -1) return false;
+    if (m.foods.some(function (fid) { return disliked.indexOf(fid) !== -1; })) return false;
+    return (mealTagsById[m.id] || []).indexOf(tag) !== -1;
+  });
+  if (hasIt) return true;
+  return foods.some(function (f) {
+    if (f.slots.indexOf(slotType) === -1) return false;
+    if (f.inSeason !== "all" && f.inSeason.indexOf(month) === -1) return false;
+    if (disliked.indexOf(f.id) !== -1) return false;
+    return (f.tags || []).indexOf(tag) !== -1;
+  });
+}
+
+// Generic properties (section 4, G1-G12) run against every plan, on top of
+// each test's own hand-typed expectations above.
+function checkGenericProperties(plan, def) {
+  var fails = [];
+  var checkin = def.checkin;
+  var feelings = checkin.feelings || [];
+  var r10Active = feelings.indexOf("stomach-unsettled") !== -1;
+  var month = parseInt(def.date.split("-")[1], 10);
+  var disliked = def.dislikedFoods || [];
+  var sessionActive = !!plan.session;
+  var E = sessionActive ? toMin(plan.session.end) : null;
+  var S = sessionActive ? toMin(plan.session.start) : null;
+
+  var ironMealSlots = plan.slots.filter(function (s) { return s.isIronMeal; });
+  var ironSlotsAll = plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; });
+  var fermentedSlots = plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("fermented") !== -1; });
+  var r1Skip = plan.skipped.some(function (e) { return e.ruleId === "R1"; });
+  var r16Skip = plan.skipped.some(function (e) { return e.ruleId === "R16"; });
+
+  // G1
+  plan.slots.forEach(function (s) {
+    if (!s.whyRuleId && !s.fallbackNote) fails.push("G1: " + s.time + " " + s.slot + " has no why");
+  });
+
+  // G2 (the universal cases: R10's stomach-gentle avoid everywhere active)
+  if (r10Active) {
+    plan.slots.forEach(function (s) {
+      var tags = tagsForSlot(s);
+      ["high-fiber", "high-fat", "spicy"].forEach(function (bad) {
+        if (tags.indexOf(bad) !== -1) fails.push("G2: " + s.time + " " + s.slot + " has " + bad + " while R10 is active");
+      });
+    });
+  }
+
+  // G3: in season, no disliked food
+  plan.slots.forEach(function (s) {
+    var ids = (s.mealId ? (mealFoodsById[s.mealId] || []) : []).concat(s.foodIds || []);
+    ids.forEach(function (fid) {
+      if (disliked.indexOf(fid) !== -1) fails.push("G3: " + s.time + " " + s.slot + " contains disliked food " + fid);
+      var f = foodsById[fid];
+      if (f && f.inSeason !== "all" && f.inSeason.indexOf(month) === -1) {
+        fails.push("G3: " + s.time + " " + s.slot + " food " + fid + " not in season for month " + month);
+      }
+    });
+  });
+
+  // G4
+  if (!r1Skip) {
+    if (ironMealSlots.length !== 1) {
+      fails.push("G4: expected exactly one R1 iron-meal slot, got " + ironMealSlots.length);
+    } else {
+      var t4 = tagsForSlot(ironMealSlots[0]);
+      if (t4.indexOf("iron-strong") === -1 || t4.indexOf("vitamin-c") === -1) fails.push("G4: R1 iron meal missing iron-strong/vitamin-c");
+    }
+  } else if (ironMealSlots.length !== 0) {
+    fails.push("G4: R1 recorded as skipped but a slot is still marked as the iron meal");
+  }
+
+  // G5
+  if (ironMealSlots.length === 1) {
+    var ironTime = toMin(ironMealSlots[0].time);
+    plan.slots.forEach(function (s) {
+      if (Math.abs(toMin(s.time) - ironTime) <= 60 && tagsForSlot(s).indexOf("iron-blocker") !== -1) {
+        fails.push("G5: " + s.time + " " + s.slot + " has iron-blocker within 60 min of the iron meal");
+      }
+    });
+  }
+
+  // G6
+  var breakfastSlot = plan.slots.filter(function (s) { return s.slot === "breakfast"; })[0];
+  if (breakfastSlot && tagsForSlot(breakfastSlot).indexOf("high-fat") !== -1) fails.push("G6: breakfast has high-fat");
+
+  // G7
+  if (r10Active) {
+    if (fermentedSlots.length !== 0) fails.push("G7: fermented food present while R10 is active");
+  } else if (!r16Skip && fermentedSlots.length !== 1) {
+    fails.push("G7: expected exactly one fermented slot, got " + fermentedSlots.length);
+  }
+  fermentedSlots.forEach(function (fs) {
+    if (ironSlotsAll.indexOf(fs) !== -1) fails.push("G7: " + fs.time + " " + fs.slot + " has both fermented and iron-strong");
+  });
+
+  // G8
+  if (sessionActive) {
+    plan.slots.forEach(function (s) {
+      var t = toMin(s.time);
+      if (t > E && t < E + 360 && tagsForSlot(s).indexOf("iron-strong") !== -1) {
+        fails.push("G8: " + s.time + " " + s.slot + " has iron-strong strictly between E and E+6h");
+      }
+    });
+    if (ironMealSlots.length === 1) {
+      var it = toMin(ironMealSlots[0].time);
+      if (!(it < S || it >= E + 360)) fails.push("G8: iron meal at " + ironMealSlots[0].time + " is neither before S nor at/after E+6h");
+    }
+  }
+
+  // G9
+  for (var i = 1; i < plan.slots.length; i++) {
+    if (toMin(plan.slots[i].time) < toMin(plan.slots[i - 1].time)) fails.push("G9: slots are out of time order");
+  }
+  var seenTimes = {};
+  plan.slots.forEach(function (s) {
+    if (seenTimes[s.time]) fails.push("G9: two slots share time " + s.time);
+    seenTimes[s.time] = true;
+  });
+
+  // G10
+  plan.slots.forEach(function (s) {
+    if (s.portion && s.portion.indexOf("at least") !== 0) {
+      fails.push("G10: " + s.time + " " + s.slot + " portion doesn't start with 'at least': " + s.portion);
+    }
+  });
+
+  // G11 - a missing protein must be a real drop (nothing eligible had it)
+  ["breakfast", "snack", "lunch", "dinner", "recovery"].forEach(function (slotType) {
+    plan.slots.filter(function (s) { return s.slot === slotType; }).forEach(function (s) {
+      if (tagsForSlot(s).indexOf("protein") === -1 && !plan.usedFallback.some(function (f) { return f.time === s.time; })) {
+        if (anyOptionWithTag(slotType, month, disliked, "protein")) {
+          fails.push("G11: " + s.time + " " + s.slot + " has no protein, but an eligible option with protein exists");
+        }
+      }
+    });
+  });
+
+  // G12
+  if (plan.skipped.some(function (e) { return e.ruleId === "R19"; })) {
+    fails.push("G12: R19 drops should never appear in the skipped list");
+  }
+
+  return fails;
+}
+
 function runPlanTest(def) {
   totalCount++;
   var data = {
@@ -64,7 +224,7 @@ function runPlanTest(def) {
   var plan = FuelEngine.buildPlan(def.date, def.checkin, def.fromTime || null, def.earlierPlan || null, data);
   var fails = [];
 
-  if (plan.slots.length !== def.slots.length) {
+  if (!def.partial && plan.slots.length !== def.slots.length) {
     fails.push("expected " + def.slots.length + " slots, got " + plan.slots.length +
       " (" + plan.slots.map(function (s) { return s.time + " " + s.slot; }).join(", ") + ")");
   }
@@ -98,6 +258,8 @@ function runPlanTest(def) {
     var extraFails = def.extra(plan, tagsForSlot) || [];
     fails = fails.concat(extraFails);
   }
+
+  fails = fails.concat(checkGenericProperties(plan, def));
 
   var ok = fails.length === 0;
   if (ok) passCount++;
@@ -301,19 +463,19 @@ runPlanTest({
   date: "2026-12-15",
   checkin: { workDay: true, run: "none", runLength: null, strength: "stretch", start: null, eveningOrder: "snack-first", feelings: ["slept-badly"], jointPain: 0, period: false, savedAt: "05:30" },
   slots: [
-    { time: "05:45", slot: "breakfast", needs: ["protein"], never: ["high-fat"] },
-    { time: "10:00", slot: "snack", needs: ["protein"] },
-    { time: "12:00", slot: "lunch", needs: ["protein"] },
+    { time: "05:45", slot: "breakfast", needs: ["protein"], never: ["high-fat"], why: ["R7", "R13"] },
+    { time: "10:00", slot: "snack", needs: ["protein"], why: ["R13", "R16", "R19"] },
+    { time: "12:00", slot: "lunch", needs: ["protein"], why: ["R13", "R19"] },
     { time: "13:45", slot: "snack", needs: ["carb"], why: ["R9"] },
-    { time: "15:30", slot: "snack", needs: ["protein"] },
-    { time: "18:30", slot: "dinner", needs: ["protein"] }
+    { time: "15:30", slot: "snack", needs: ["protein"], why: ["R13", "R16", "R19"] },
+    { time: "18:30", slot: "dinner", needs: ["protein"], why: ["R13", "R19"] }
   ],
   skipped: [],
   extra: function (plan, tagsForSlot) {
     var ironSlots = plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; });
     var fails = ironSlots.length === 2 ? [] : ["expected exactly 2 iron-strong slots, got " + ironSlots.length];
-    var r1Slot = plan.slots.filter(function (s) { return s.slot === "lunch"; })[0];
-    if (!r1Slot || tagsForSlot(r1Slot).indexOf("vitamin-c") === -1) fails.push("R1 iron meal (lunch) should also have vitamin-c");
+    var r1Slot = plan.slots.filter(function (s) { return s.isIronMeal; })[0];
+    if (!r1Slot || tagsForSlot(r1Slot).indexOf("vitamin-c") === -1) fails.push("R1 iron meal should also have vitamin-c");
     return fails;
   }
 });
@@ -363,6 +525,42 @@ runPlanTest({
   skipped: []
 });
 
+// ---- Day 8 review case (a): T4's check-in, no long run tomorrow, light-headed, savedAt 11:00 ----
+runPlanTest({
+  label: "Extra A - T4's check-in, no long run tomorrow, light-headed, savedAt 11:00",
+  date: "2026-12-11",
+  checkin: { workDay: true, run: "easy", runLength: "30-60", strength: "light", start: "18:30", eveningOrder: "snack-first", feelings: ["light-headed"], jointPain: 0, period: false, savedAt: "11:00" },
+  partial: true,
+  slots: [
+    { time: "12:00", slot: "lunch", needs: ["carb", "fluid", "salty", "iron-strong", "vitamin-c"], why: ["R8"] }
+  ],
+  skipped: []
+});
+
+// ---- Day 8 review case (b): T10's check-in, light-headed instead of slept-badly, savedAt 17:00 ----
+runPlanTest({
+  label: "Extra B - T10's check-in, light-headed instead of slept-badly, savedAt 17:00",
+  date: "2026-12-15",
+  checkin: { workDay: true, run: "none", runLength: null, strength: "stretch", start: null, eveningOrder: "snack-first", feelings: ["light-headed"], jointPain: 0, period: false, savedAt: "17:00" },
+  partial: true,
+  slots: [
+    { time: "18:30", slot: "dinner", needs: ["carb", "fluid", "salty", "protein"], why: ["R8"] }
+  ],
+  skipped: []
+});
+
+// ---- Day 8 review case (c): Dec 16 office day, no run, heavy strength 07:00, stomach unsettled ----
+runPlanTest({
+  label: "Extra C - Dec 16 office day, no run, heavy strength 07:00, stomach unsettled, savedAt 05:30",
+  date: "2026-12-16",
+  checkin: { workDay: true, run: "none", runLength: null, strength: "heavy", start: "07:00", eveningOrder: "snack-first", feelings: ["stomach-unsettled"], jointPain: 0, period: false, savedAt: "05:30" },
+  partial: true,
+  slots: [],
+  extra: function (plan) {
+    return plan.usedFallback.length === 0 ? [] : ["expected no fallback slots, got " + JSON.stringify(plan.usedFallback)];
+  }
+});
+
 // ---- T7: morning plan, then a 14:00 re-check (cancelled + light-headed) ----
 var t7CommonData = { foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null };
 var t7MorningCheckin = { workDay: true, run: "easy", runLength: "30-60", strength: "light", start: "18:30", eveningOrder: "snack-first", feelings: [], jointPain: 0, period: false, savedAt: "05:30" };
@@ -399,6 +597,76 @@ runPlanTest({
     return fails;
   }
 });
+
+// ---- Sweep test (section 4 properties, run over many combinations) ----
+function runSweep() {
+  var runs = ["none", "easy", "hard", "long"];
+  var lengthsByRun = {
+    none: [null],
+    easy: ["under-30", "30-60"],
+    hard: ["30-60", "60-75"],
+    long: ["60-75", "over-75"]
+  };
+  var strengths = ["heavy", "light", "stretch"];
+  var starts = ["06:30", "13:00", "18:30", "20:00"];
+  var eveningOrders = ["snack-first", "dinner-first"];
+  var feelingsSets = [
+    [], ["light-headed"], ["low-energy"], ["sore-muscles"],
+    ["slept-badly"], ["stomach-unsettled"], ["feeling-good"],
+    ["light-headed", "stomach-unsettled"]
+  ];
+  var periods = [false, true];
+  var savedAts = ["05:30", "11:00", "17:00"];
+  var monthDates = { 1: "2027-01-10", 4: "2027-04-10", 7: "2026-07-10", 10: "2026-10-10", 12: "2026-12-10" };
+  var months = Object.keys(monthDates);
+
+  var sweepFails = [];
+  var sweepCount = 0;
+  var N = 400;
+  for (var n = 0; n < N; n++) {
+    var run = runs[n % runs.length];
+    var lengths = lengthsByRun[run];
+    var runLength = lengths[Math.floor(n / runs.length) % lengths.length];
+    var strength = strengths[Math.floor(n / 2) % strengths.length];
+    var noSession = run === "none" && strength !== "heavy";
+    var start = noSession ? null : starts[Math.floor(n / 3) % starts.length];
+    var eveningOrder = eveningOrders[n % eveningOrders.length];
+    var feelings = feelingsSets[Math.floor(n / 5) % feelingsSets.length];
+    var period = periods[Math.floor(n / 7) % periods.length];
+    var savedAt = savedAts[Math.floor(n / 11) % savedAts.length];
+    var month = months[Math.floor(n / 13) % months.length];
+    var date = monthDates[month];
+
+    var checkin = {
+      workDay: true, run: run, runLength: runLength, strength: strength, start: start,
+      eveningOrder: eveningOrder, feelings: feelings, jointPain: 0, period: period, savedAt: savedAt
+    };
+    var def = { date: date, checkin: checkin, dislikedFoods: [] };
+    var data = { foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null };
+
+    var plan;
+    try {
+      plan = FuelEngine.buildPlan(date, checkin, null, null, data);
+    } catch (e) {
+      sweepFails.push("n=" + n + " threw " + e.message + " checkin=" + JSON.stringify(checkin));
+      continue;
+    }
+    sweepCount++;
+    var fails = checkGenericProperties(plan, def);
+    if (plan.usedFallback.length > 0) fails.push("fallback used: " + JSON.stringify(plan.usedFallback));
+    if (fails.length) sweepFails.push("n=" + n + " checkin=" + JSON.stringify(checkin) + ":\n    " + fails.join("\n    "));
+  }
+
+  console.log("Sweep: " + sweepCount + " combinations checked, " + sweepFails.length + " with failures.");
+  if (sweepFails.length) {
+    sweepFails.slice(0, 20).forEach(function (f) { console.log("  SWEEP FAIL " + f); });
+    if (sweepFails.length > 20) console.log("  ... and " + (sweepFails.length - 20) + " more.");
+  }
+  return sweepFails.length === 0;
+}
+
+var sweepOk = runSweep();
+if (!sweepOk) process.exitCode = 1;
 
 console.log(passCount + " / " + totalCount + " plan checks passed.");
 if (passCount !== totalCount) process.exit(1);

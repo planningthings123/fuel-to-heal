@@ -336,50 +336,86 @@ var FuelEngine = (function () {
         if (dinnerFirstActive) {
           return { meals: ["recovery", "snack"], singles: ["recovery", "snack"] };
         }
-        return { meals: ["dinner", "recovery"].concat(tookOverList), singles: null };
+        // On a snack-first evening, recovery is a full meal — exclude any
+        // meal that's also a snack (for example milk-banana-recovery),
+        // which is sized for the dinner-first recovery snack instead.
+        return { meals: ["dinner", "recovery"].concat(tookOverList), singles: null, excludeMealOwnSlots: ["snack"] };
       default:
         return { meals: [], singles: null };
     }
   }
 
-  function mealEligible(meal, allowedMealSlots) {
-    return allowedMealSlots.length > 0 && meal.slots.some(function (s) { return allowedMealSlots.indexOf(s) !== -1; });
+  function mealEligible(meal, allowedMealSlots, excludeMealOwnSlots) {
+    if (allowedMealSlots.length === 0) return false;
+    if (excludeMealOwnSlots && meal.slots.some(function (s) { return excludeMealOwnSlots.indexOf(s) !== -1; })) return false;
+    return meal.slots.some(function (s) { return allowedMealSlots.indexOf(s) !== -1; });
   }
 
   function foodEligibleForSingles(food, allowedSingleSlots) {
     return !!allowedSingleSlots && food.slots.some(function (s) { return allowedSingleSlots.indexOf(s) !== -1; });
   }
 
-  // Finds the first candidate (a meal, or 1-2 single foods) in file order
-  // that satisfies every tag in `required`, no tag in `avoided`, is in
-  // season, and isn't disliked. No drop/fallback logic here — that's layered
-  // on top by fillOneSlot, below.
+  // Drink options to try on top of a candidate's own tags, in order: no
+  // drink, water, water-electrolyte — tried only when `fluid` or `salty` is
+  // actually requested, so a slot never gets a drink it doesn't need.
+  function drinkOptions(byId, required) {
+    if (required.indexOf("fluid") === -1 && required.indexOf("salty") === -1) return [null];
+    var options = [null];
+    if (byId.water) options.push(byId.water);
+    if (byId["water-electrolyte"]) options.push(byId["water-electrolyte"]);
+    return options;
+  }
+
+  // Finds the first candidate (a meal, or 1-2 single foods, each optionally
+  // paired with a drink) in file order that satisfies every tag in
+  // `required`, no tag in `avoided`, is in season, and isn't disliked. The
+  // drink is tried as part of the match itself — alone, then with water,
+  // then with water-electrolyte — so a slot that needs fluid/salty on top
+  // of its other tags doesn't need a single food to carry everything itself.
+  // No drop/fallback logic here — that's layered on top by fillOneSlot, below.
   function findCandidate(ctx, required, avoided) {
+    var drinks = drinkOptions(ctx.byId, required);
+
+    function withDrink(baseTags, drink) {
+      if (!drink) return baseTags;
+      return baseTags.concat(drink.tags || []);
+    }
+    function drinkOk(drink) {
+      return !drink || !hasAnyOf(drink.tags || [], avoided);
+    }
+    function tryMatch(baseTags, excludeIds) {
+      for (var d = 0; d < drinks.length; d++) {
+        var drink = drinks[d];
+        if (drink && excludeIds.indexOf(drink.id) !== -1) continue;
+        if (!drinkOk(drink)) continue;
+        var tags = withDrink(baseTags, drink);
+        if (satisfiesAll(tags, required) && !hasAnyOf(tags, avoided)) {
+          return { tags: tags, drink: drink };
+        }
+      }
+      return null;
+    }
+
     var meals = ctx.data.meals.filter(function (m) {
-      return mealEligible(m, ctx.allow.meals) && isInSeason(m, ctx.month) && !mealContainsDisliked(m, ctx.dislikedFoods);
+      return mealEligible(m, ctx.allow.meals, ctx.allow.excludeMealOwnSlots) && isInSeason(m, ctx.month) && !mealContainsDisliked(m, ctx.dislikedFoods);
     });
     for (var i = 0; i < meals.length; i++) {
-      var tags = ctx.mealTags[meals[i].id];
-      if (satisfiesAll(tags, required) && !hasAnyOf(tags, avoided)) {
-        return { type: "meal", meal: meals[i], tags: tags };
-      }
+      var match = tryMatch(ctx.mealTags[meals[i].id], []);
+      if (match) return { type: "meal", meal: meals[i], tags: match.tags, drink: match.drink };
     }
     if (ctx.allow.singles) {
       var foods = ctx.data.foods.filter(function (f) {
         return foodEligibleForSingles(f, ctx.allow.singles) && isInSeason(f, ctx.month) && ctx.dislikedFoods.indexOf(f.id) === -1;
       });
       for (var a = 0; a < foods.length; a++) {
-        var tagsA = foods[a].tags || [];
-        if (satisfiesAll(tagsA, required) && !hasAnyOf(tagsA, avoided)) {
-          return { type: "foods", foods: [foods[a]], tags: tagsA };
-        }
+        var matchA = tryMatch(foods[a].tags || [], [foods[a].id]);
+        if (matchA) return { type: "foods", foods: [foods[a]], tags: matchA.tags, drink: matchA.drink };
       }
       for (var b = 0; b < foods.length; b++) {
         for (var c = b + 1; c < foods.length; c++) {
           var unionTags = (foods[b].tags || []).concat(foods[c].tags || []);
-          if (satisfiesAll(unionTags, required) && !hasAnyOf(unionTags, avoided)) {
-            return { type: "foods", foods: [foods[b], foods[c]], tags: unionTags };
-          }
+          var matchBC = tryMatch(unionTags, [foods[b].id, foods[c].id]);
+          if (matchBC) return { type: "foods", foods: [foods[b], foods[c]], tags: matchBC.tags, drink: matchBC.drink };
         }
       }
     }
@@ -487,14 +523,6 @@ var FuelEngine = (function () {
     return "noRun";
   }
 
-  function pickDrink(byId, requiredTags, candidateTags) {
-    var needFluid = requiredTags.indexOf("fluid") !== -1 && candidateTags.indexOf("fluid") === -1;
-    var needSalty = requiredTags.indexOf("salty") !== -1 && candidateTags.indexOf("salty") === -1;
-    if (!needFluid && !needSalty) return null;
-    if (needSalty) return byId["water-electrolyte"] || byId.water || null;
-    return byId.water || null;
-  }
-
   // Builds the whole day's food plan on top of an already-built timeline.
   // Mutates nothing; returns { slots, r5AddOn, skipped, usedFallback }.
   function fillFoodPlan(timelineSlots, rawCheckin, session, trainingWindow, r5AddOn, planDate, data) {
@@ -504,11 +532,10 @@ var FuelEngine = (function () {
     var dislikedFoods = data.dislikedFoods || [];
     var dayType = dayTypeFor(normalized);
 
-    var ruleFileIndex = {}, ruleGroup = {}, ruleWhy = {}, ruleShowWhenSkipped = {};
+    var ruleFileIndex = {}, ruleGroup = {}, ruleShowWhenSkipped = {};
     data.rules.forEach(function (r, i) {
       ruleFileIndex[r.id] = i;
       ruleGroup[r.id] = r.group;
-      ruleWhy[r.id] = r.why;
       ruleShowWhenSkipped[r.id] = r.showWhenSkipped !== false;
     });
 
@@ -671,13 +698,38 @@ var FuelEngine = (function () {
       }
     }
 
+    // The tags actually carried by whatever is already saved in a frozen
+    // slot (from an earlier plan) — used instead of a fresh search, since a
+    // re-check must judge a frozen slot by what's really in it, not by
+    // whatever else might have fit there.
+    function frozenSlotTags(slot) {
+      var set = {};
+      if (slot.mealId && mealTags[slot.mealId]) {
+        mealTags[slot.mealId].forEach(function (t) { set[t] = true; });
+      }
+      (slot.foodIds || []).forEach(function (fid) {
+        var f = byId[fid];
+        if (f) (f.tags || []).forEach(function (t) { set[t] = true; });
+      });
+      return Object.keys(set);
+    }
+
     // ---- Day-level placements: R1 (the iron meal), R11/R13 (a second iron
     // slot), R16 (the one fermented snack). Resolved in that order because
     // R16's proximity check and exclusivity depend on knowing the iron meal.
+    // "An option fits" only ever means the body/training requests already
+    // active there (never another daily rule's own tag, like R19's protein)
+    // plus the day-level tag itself.
     var byTagOk = function (idx, extraTags) {
-      var requiredTags = unique(required[idx].map(function (e) { return e.tag; }).filter(Boolean).concat(extraTags));
+      var bodyTrainingTags = unique(required[idx].filter(function (e) {
+        return e.tag && (e.group === "body" || e.group === "training");
+      }).map(function (e) { return e.tag; }).concat(extraTags));
       var avoidTags = unique(avoid[idx]);
-      return !!findCandidateForSlot(slots[idx], idx, dinnerFirstActive, byId, mealTags, data, month, dislikedFoods, requiredTags, avoidTags);
+      if (slots[idx].__frozen) {
+        var frozenTags = frozenSlotTags(slots[idx]);
+        return satisfiesAll(frozenTags, bodyTrainingTags) && !hasAnyOf(frozenTags, avoidTags);
+      }
+      return !!findCandidateForSlot(slots[idx], idx, dinnerFirstActive, byId, mealTags, data, month, dislikedFoods, bodyTrainingTags, avoidTags);
     };
 
     function findCandidateForSlot(slot, idx, dinnerFirstActive, byId, mealTags, data, month, dislikedFoods, requiredTags, avoidTags) {
@@ -716,6 +768,7 @@ var FuelEngine = (function () {
     }
 
     if (ironSlots.length >= 1) {
+      slots[ironSlots[0]].isIronMeal = true;
       req(ironSlots[0], "iron-strong", "R1"); req(ironSlots[0], "vitamin-c", "R1");
       // R1's avoid: no iron-blocker in the iron meal, or within 60 minutes
       // before or after it (G5). This is scoped to the R1 slot specifically,
@@ -731,6 +784,8 @@ var FuelEngine = (function () {
         }
       }
       if (flags.r13) req(ironSlots[0], "iron-strong", "R13");
+    } else {
+      skipped.push({ ruleId: "R1", tag: "iron-strong", reason: "no fitting option before training" });
     }
     if (ironSlots.length >= 2) {
       if (flags.r13) req(ironSlots[1], "iron-strong", "R13");
@@ -754,7 +809,10 @@ var FuelEngine = (function () {
       if (preIdx !== undefined) fermentedOrder.push(preIdx);
       for (var fi = 0; fi < fermentedOrder.length; fi++) {
         var fIdx = fermentedOrder[fi];
-        var ironSet = ironSlots.indexOf(fIdx) !== -1;
+        // R16 never uses a slot that holds iron-strong food (its own avoid,
+        // plus R1's avoid, already keep calcium-rich dairy away from the
+        // iron meal — stacking the fermented pick there too would defeat that).
+        if (ironSlots.indexOf(fIdx) !== -1) continue;
         if (byTagOk(fIdx, ["fermented"])) {
           fermentedIdx = fIdx;
           break;
@@ -781,7 +839,7 @@ var FuelEngine = (function () {
 
       result.dropped.forEach(function (d) {
         if (d.tag && ruleShowWhenSkipped[d.ruleId]) {
-          skipped.push({ ruleId: d.ruleId, tag: d.tag, reason: (ruleWhy[d.ruleId] || "").toLowerCase() });
+          skipped.push({ ruleId: d.ruleId, tag: d.tag, reason: "nothing fits every rule today" });
         }
       });
 
@@ -803,12 +861,10 @@ var FuelEngine = (function () {
         portion = candidate.type === "meal" ? candidate.meal.portionsByDayType[dayType] : ("at least " + candidate.foods.map(foodPortionFragment).join(", "));
       }
 
-      var requiredTagsFinal = unique(result.active.map(function (e) { return e.tag; }).filter(Boolean));
-      var drink = pickDrink(byId, requiredTagsFinal, candidate.tags || []);
-      if (drink && !candidate.isFallback) {
-        items.push({ id: drink.id, name: drink.name });
-        foodIds.push(drink.id);
-        portion += ", plus " + drink.name.toLowerCase() + " (" + drink.portion.household + ")";
+      if (candidate.drink) {
+        items.push({ id: candidate.drink.id, name: candidate.drink.name });
+        foodIds.push(candidate.drink.id);
+        portion += ", plus " + candidate.drink.name.toLowerCase() + " (" + candidate.drink.portion.household + ")";
       }
 
       var whyRuleId = null;
