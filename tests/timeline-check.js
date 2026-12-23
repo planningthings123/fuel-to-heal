@@ -384,6 +384,24 @@ runTest({
   ]
 });
 
+// ---- T12 ----
+runTest({
+  name: "T12 - same as T9 plus slept-badly (extra snack falls inside the training window)",
+  date: "2026-12-16",
+  checkin: { workDay: true, run: "easy", runLength: "30-60", strength: "light", start: "13:00", eveningOrder: "snack-first", feelings: ["slept-badly"], jointPain: 0, period: false },
+  fromTime: null,
+  earlierPlan: null,
+  expectedSession: { start: "13:00", end: "14:00" },
+  expectedR5AddOnRange: null,
+  expectedSlots: [
+    { slot: "breakfast", time: "05:45" },
+    { slot: "pre-training", range: ["10:00", "11:00"], tookOver: "lunch" },
+    { slot: "recovery", range: ["14:00", "15:00"] },
+    { slot: "snack", time: "16:30" },
+    { slot: "dinner", time: "18:30" }
+  ]
+});
+
 console.log("");
 console.log(passCount + " / " + totalCount + " test days passed.");
 console.log("");

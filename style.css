@@ -138,6 +138,36 @@ input[type="time"] {
   font-size: 0.9rem;
 }
 
+.plan-list li {
+  padding: 10px 12px;
+}
+
+.plan-list p {
+  margin: 0 0 4px;
+}
+
+.plan-slot-heading {
+  font-weight: bold;
+}
+
+.plan-slot-portion,
+.plan-slot-why {
+  font-size: 0.85rem;
+  color: #6b6a63;
+}
+
+.plan-r5-addon {
+  font-size: 0.85rem;
+  color: #6b6a63;
+  padding: 10px 12px;
+}
+
+.skipped-line {
+  font-size: 0.85rem;
+  color: #6b6a63;
+  margin: 8px 0 0;
+}
+
 button.coming-soon {
   padding: 14px;
   font-size: 1rem;

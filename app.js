@@ -186,12 +186,33 @@ function getLocalDateISO(date) {
   return yyyy + "-" + mm + "-" + dd;
 }
 
-function getCurrentWeekStartISO() {
-  var now = new Date();
-  var dayNum = now.getDay(); // 0 = Sunday .. 6 = Saturday
+function getWeekStartISOFor(date) {
+  var dayNum = date.getDay(); // 0 = Sunday .. 6 = Saturday
   var diffToMonday = dayNum === 0 ? -6 : 1 - dayNum;
-  var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  var monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() + diffToMonday);
   return getLocalDateISO(monday);
+}
+
+function getCurrentWeekStartISO() {
+  return getWeekStartISOFor(new Date());
+}
+
+// Tomorrow's own date decides which week's "just this week" changes apply
+// to it — on a Sunday that's naturally next week's Monday-based week, with
+// no special case needed (R12 reads this, never an actual saved check-in).
+function computeTomorrowEffectiveDay() {
+  var now = new Date();
+  var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  var tomorrowDayKey = WEEK_DAYS[(tomorrow.getDay() + 6) % 7];
+  var tomorrowWeekStart = getWeekStartISOFor(tomorrow);
+  return Promise.all([
+    loadWeekTemplate(),
+    FuelDB.getWeekOverride(tomorrowWeekStart)
+  ]).then(function (results) {
+    var template = results[0];
+    var overrides = results[1];
+    return Object.assign({}, template[tomorrowDayKey], overrides[tomorrowDayKey] || {});
+  });
 }
 
 function getTodayDayKey() {
@@ -521,21 +542,130 @@ var SLOT_LABELS = {
   recovery: "Recovery"
 };
 
-function renderTodayTimeline(checkin) {
+// ---- Plan data and building (Day 8) ----
+
+function loadPlanData() {
+  return Promise.all([
+    fetch("./data/foods.json").then(function (r) { return r.json(); }),
+    fetch("./data/meals.json").then(function (r) { return r.json(); }),
+    fetch("./data/rules.json").then(function (r) { return r.json(); }),
+    FuelDB.getSetting("dislikedFoods"),
+    FuelDB.getSetting("region"),
+    computeTomorrowEffectiveDay()
+  ]).then(function (results) {
+    return {
+      foods: results[0],
+      meals: results[1],
+      rules: results[2],
+      dislikedFoods: results[3] || [],
+      region: results[4] || "ca",
+      tomorrowEffectiveDay: results[5]
+    };
+  });
+}
+
+function buildAndSavePlanForToday(todayISO, checkin) {
+  return loadPlanData().then(function (data) {
+    var plan = FuelEngine.buildPlan(todayISO, checkin, null, null, data);
+    return FuelDB.savePlan(todayISO, plan).then(function () { return plan; });
+  });
+}
+
+var ruleMetaCache = null;
+function getRuleMetaMap() {
+  if (ruleMetaCache) return Promise.resolve(ruleMetaCache);
+  return fetch("./data/rules.json").then(function (r) { return r.json(); }).then(function (rules) {
+    ruleMetaCache = {};
+    rules.forEach(function (r) {
+      ruleMetaCache[r.id] = { why: r.why, showWhenSkipped: r.showWhenSkipped !== false };
+    });
+    return ruleMetaCache;
+  });
+}
+
+// ---- Home: the day's plan ----
+
+var SKIP_TAG_LABELS = {
+  "fermented": "fermented food",
+  "iron-strong": "iron-rich food",
+  "iron-blocker": "iron-blocking food",
+  "vitamin-c": "a vitamin C food"
+};
+var SKIP_REASON_LABELS = {
+  "avoided by R10": "stomach unsettled"
+};
+
+function friendlySkipLabel(entry) {
+  var reason = SKIP_REASON_LABELS[entry.reason] || entry.reason;
+  if (entry.ruleId === "R8") return "extra food, fluid and salt (" + reason + ")";
+  var label = SKIP_TAG_LABELS[entry.tag] || entry.tag;
+  return label + " (" + reason + ")";
+}
+
+function renderPlanSlots(plan, ruleMeta) {
   var el = document.getElementById("home-timeline");
   if (!el) return;
   el.innerHTML = "";
-  if (!checkin) return;
-  var plan = FuelEngine.buildPlan(getLocalDateISO(new Date()), checkin, null, null);
-  if (!plan.slots.length) return;
+  if (!plan || !plan.slots || !plan.slots.length) return;
   var ul = document.createElement("ul");
-  ul.className = "checklist plain-list";
+  ul.className = "checklist plain-list plan-list";
   plan.slots.forEach(function (s) {
     var li = document.createElement("li");
-    li.textContent = formatTime12h(s.time) + " — " + (SLOT_LABELS[s.slot] || s.slot);
+
+    var heading = document.createElement("p");
+    heading.className = "plan-slot-heading";
+    var headingText = formatTime12h(s.time) + " — " + (SLOT_LABELS[s.slot] || s.slot);
+    if (s.tookOver) headingText += " (took over " + (SLOT_LABELS[s.tookOver] || s.tookOver) + ")";
+    heading.textContent = headingText;
+    li.appendChild(heading);
+
+    var itemsP = document.createElement("p");
+    itemsP.textContent = (s.items || []).map(function (i) { return i.name; }).join(" + ");
+    li.appendChild(itemsP);
+
+    var portionP = document.createElement("p");
+    portionP.className = "plan-slot-portion";
+    portionP.textContent = s.fallbackNote || s.portion || "";
+    li.appendChild(portionP);
+
+    if (!s.fallbackNote && s.whyRuleId) {
+      var whyP = document.createElement("p");
+      whyP.className = "plan-slot-why";
+      var whyText = ruleMeta && ruleMeta[s.whyRuleId] && ruleMeta[s.whyRuleId].why;
+      whyP.textContent = "Why: " + (whyText || s.whyRuleId);
+      li.appendChild(whyP);
+    }
+
     ul.appendChild(li);
   });
   el.appendChild(ul);
+
+  if (plan.r5AddOn) {
+    var addOnP = document.createElement("p");
+    addOnP.className = "plan-r5-addon";
+    var addOnWhy = ruleMeta && ruleMeta.R5 && ruleMeta.R5.why;
+    addOnP.textContent = formatTime12h(plan.r5AddOn.time) + " — " +
+      plan.r5AddOn.items.map(function (i) { return i.name; }).join(" + ") +
+      " (" + plan.r5AddOn.portion + ")" +
+      (addOnWhy ? " — " + addOnWhy : "");
+    el.appendChild(addOnP);
+  }
+}
+
+function renderSkippedLine(plan, ruleMeta) {
+  var el = document.getElementById("home-skipped");
+  if (!el) return;
+  el.innerHTML = "";
+  if (!plan || !plan.skipped || !plan.skipped.length) return;
+  var shown = plan.skipped.filter(function (entry) {
+    var meta = ruleMeta && ruleMeta[entry.ruleId];
+    return !(meta && meta.showWhenSkipped === false);
+  });
+  if (!shown.length) return;
+  var p = document.createElement("p");
+  p.className = "skipped-line";
+  p.textContent = "Skipped today: " + shown.map(friendlySkipLabel).join("; ");
+  el.appendChild(p);
 }
 
 function renderHomeStatus() {
@@ -568,7 +698,22 @@ function renderHomeStatus() {
       });
       el.appendChild(startBtn);
     }
-    renderTodayTimeline(record && record.checkin ? record.checkin : null);
+
+    if (!record || !record.checkin) {
+      renderPlanSlots(null);
+      renderSkippedLine(null);
+      return;
+    }
+
+    var hasFilledPlan = !!(record.plan && record.plan.slots && record.plan.slots.length && record.plan.slots[0].items);
+    var planPromise = hasFilledPlan ? Promise.resolve(record.plan) : buildAndSavePlanForToday(todayISO, record.checkin);
+
+    planPromise.then(function (plan) {
+      return getRuleMetaMap().then(function (ruleMeta) {
+        renderPlanSlots(plan, ruleMeta);
+        renderSkippedLine(plan, ruleMeta);
+      });
+    });
   });
 }
 
@@ -707,6 +852,8 @@ function buildCheckinForm(container, initial, todayISO) {
       savedAt: savedAt
     };
     FuelDB.saveCheckin(todayISO, checkinData).then(function () {
+      return buildAndSavePlanForToday(todayISO, checkinData);
+    }).then(function () {
       showScreen("home");
       renderHomeStatus();
     });

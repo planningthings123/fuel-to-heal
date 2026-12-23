@@ -108,12 +108,32 @@ var FuelDB = (function () {
     });
   }
 
+  // Replaces only the `plan` part of that date's record, leaving the
+  // checkin and any later parts (mealCheck, body) untouched.
+  function savePlan(date, planData) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction("dayRecords", "readwrite");
+        var store = tx.objectStore("dayRecords");
+        var getReq = store.get(date);
+        getReq.onsuccess = function () {
+          var record = getReq.result || { date: date };
+          record.plan = planData;
+          store.put(record);
+        };
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
   return {
     getSetting: getSetting,
     setSetting: setSetting,
     getWeekOverride: getWeekOverride,
     setWeekOverride: setWeekOverride,
     getDayRecord: getDayRecord,
-    saveCheckin: saveCheckin
+    saveCheckin: saveCheckin,
+    savePlan: savePlan
   };
 })();

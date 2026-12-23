@@ -58,7 +58,7 @@
     "name": "Beef and bean chili with canned tomatoes",
     "slots": ["lunch"],
     "foods": ["beef-lean", "beans-canned", "tomatoes-canned"],
-    "portionsByDayType": { "noRun": "1 palm, 1 cupped hand", "easy": "1 palm, 1-2 cupped hands", "hard": "1-1.5 palms, 2-3 cupped hands" },
+    "portionsByDayType": { "noRun": "at least 1 palm, 1 cupped hand", "easy": "at least 1 palm, 1-2 cupped hands", "hard": "at least 1-1.5 palms, 2-3 cupped hands" },
     "inSeason": "all",
     "pairingTip": "Meat plus beans plus tomatoes: heme iron, plant iron, and vitamin C together.",
     "cardId": "iron-pairing"
