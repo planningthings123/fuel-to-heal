@@ -905,9 +905,22 @@ var FuelEngine = (function () {
     slots.forEach(function (s, i) {
       if (s.__frozen && frozenSlotTags(s).indexOf("iron-strong") !== -1) frozenIronIdxs.push(i);
     });
+    // A frozen slot already marked as the iron meal (carried over from the
+    // earlier plan) stays the iron meal - a re-check must never second-guess
+    // which frozen slot was already locked in as R1, even when another
+    // frozen slot also happens to carry both iron-strong and vitamin-c. Only
+    // when no frozen slot is already marked does the usual "first frozen
+    // slot with both tags" pick apply.
     var frozenIronMealIdx = frozenIronIdxs.filter(function (i) {
-      return frozenSlotTags(slots[i]).indexOf("vitamin-c") !== -1;
+      return slots[i].isIronMeal;
     })[0];
+    if (frozenIronMealIdx === undefined) {
+      frozenIronMealIdx = frozenIronIdxs.filter(function (i) {
+        return frozenSlotTags(slots[i]).indexOf("vitamin-c") !== -1;
+      })[0];
+    }
+    // Exactly one frozen slot ends up marked.
+    frozenIronIdxs.forEach(function (i) { slots[i].isIronMeal = false; });
     if (frozenIronMealIdx !== undefined) slots[frozenIronMealIdx].isIronMeal = true;
 
     var needsSecondIron = flags.r11 || flags.r13;
@@ -971,28 +984,53 @@ var FuelEngine = (function () {
     if (flags.r10) {
       skipped.push({ ruleId: "R16", tag: "fermented", reason: "avoided by R10" });
     } else {
-      var fermentedOrder = [];
-      ["morning", "extra", "afternoon"].forEach(function (kind) {
-        var i = snackIdxByKind(slots, kind);
-        if (i !== undefined) fermentedOrder.push(i);
-      });
-      fermentedOrder.sort(function (a, b) { return toMinutes(slots[a].time) - toMinutes(slots[b].time); });
-      if (preIdx !== undefined) fermentedOrder.push(preIdx);
-      for (var fi = 0; fi < fermentedOrder.length; fi++) {
-        var fIdx = fermentedOrder[fi];
-        // R16 never uses a slot that holds iron-strong food (its own avoid,
-        // plus R1's avoid, already keep calcium-rich dairy away from the
-        // iron meal — stacking the fermented pick there too would defeat that).
-        if (ironSlots.indexOf(fIdx) !== -1) continue;
-        if (byTagOk(fIdx, ["fermented"])) {
-          fermentedIdx = fIdx;
-          break;
+      // On a re-check, a fermented food already locked into any frozen slot
+      // (wherever it sits, not just the usual snack preference order)
+      // satisfies R16 outright - it's never re-opened, and no later slot
+      // gets a fermented pick on top of it.
+      var frozenFermentedIdx = -1;
+      slots.forEach(function (s, i) {
+        if (frozenFermentedIdx === -1 && s.__frozen && frozenSlotTags(s).indexOf("fermented") !== -1) {
+          frozenFermentedIdx = i;
         }
-      }
-      if (fermentedIdx !== -1) {
+      });
+
+      if (frozenFermentedIdx !== -1) {
+        fermentedIdx = frozenFermentedIdx;
         req(fermentedIdx, "fermented", "R16");
       } else {
-        skipped.push({ ruleId: "R16", tag: "fermented", reason: "no snack fits today" });
+        var fermentedOrder = [];
+        ["morning", "extra", "afternoon"].forEach(function (kind) {
+          var i = snackIdxByKind(slots, kind);
+          if (i !== undefined) fermentedOrder.push(i);
+        });
+        fermentedOrder.sort(function (a, b) { return toMinutes(slots[a].time) - toMinutes(slots[b].time); });
+        if (preIdx !== undefined) fermentedOrder.push(preIdx);
+
+        // Two passes through the same order: first look for a slot where
+        // one option carries both fermented and protein together; only if
+        // none does, fall back to fermented alone.
+        [["fermented", "protein"], ["fermented"]].forEach(function (tagSet) {
+          if (fermentedIdx !== -1) return;
+          for (var fi = 0; fi < fermentedOrder.length; fi++) {
+            var fIdx = fermentedOrder[fi];
+            // R16 never uses a slot that holds iron-strong food (its own
+            // avoid, plus R1's avoid, already keep calcium-rich dairy away
+            // from the iron meal — stacking the fermented pick there too
+            // would defeat that).
+            if (ironSlots.indexOf(fIdx) !== -1) continue;
+            if (byTagOk(fIdx, tagSet)) {
+              fermentedIdx = fIdx;
+              break;
+            }
+          }
+        });
+
+        if (fermentedIdx !== -1) {
+          req(fermentedIdx, "fermented", "R16");
+        } else {
+          skipped.push({ ruleId: "R16", tag: "fermented", reason: "no snack fits today" });
+        }
       }
     }
 

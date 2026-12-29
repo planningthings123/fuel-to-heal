@@ -97,6 +97,12 @@
       var checkin = def.checkin;
       var feelings = checkin.feelings || [];
       var r10Active = feelings.indexOf("stomach-unsettled") !== -1;
+      // R11 (period) and R13 (no run today - a cancellation normalizes run
+      // to "none" too, same as the engine's own flags) are the only rules
+      // that ever ask for a second iron-strong slot; the two-slot cap only
+      // applies on a day when one of them is active (D16).
+      var normalizedRun = checkin.planChange === "cancelled" ? "none" : checkin.run;
+      var needsSecondIron = !!checkin.period || normalizedRun === "none";
       var month = parseInt(def.date.split("-")[1], 10);
       var disliked = def.dislikedFoods || [];
       var sessionActive = !!plan.session;
@@ -147,8 +153,8 @@
       } else if (ironMealSlots.length !== 0) {
         fails.push("G4: R1 recorded as skipped but a slot is still marked as the iron meal");
       }
-      if (ironSlotsAll.length > 2) {
-        fails.push("G4: more than two iron-strong slots in one day (" + ironSlotsAll.length + ")");
+      if (needsSecondIron && ironSlotsAll.length > 2) {
+        fails.push("G4: more than two iron-strong slots on a day when R11 or R13 is active (" + ironSlotsAll.length + ")");
       }
 
       // G5
@@ -747,6 +753,76 @@
       return fails;
     });
 
+    // R16 re-check: a fermented food already locked into a frozen slot (here,
+    // the pre-training snack, before the 14:00 cancellation) must be counted
+    // first - the search must never pass over it and add a second fermented
+    // pick elsewhere (the afternoon snack).
+    runCustomTest("R16 re-check - a frozen fermented slot is counted first, not searched past", function () {
+      var fails = [];
+      var checkin = { workDay: false, run: "easy", runLength: "30-60", strength: "light", start: "16:30", eveningOrder: "snack-first", feelings: [], jointPain: 0, period: true, savedAt: "05:30" };
+      var data = Object.assign({}, baseData, { recentPlans: [] });
+      var morningPlan = FuelEngine.buildPlan("2026-12-16", checkin, null, null, data);
+      var preTraining = morningPlan.slots.filter(function (s) { return s.slot === "pre-training"; })[0];
+      if (!preTraining || tagsForSlot(preTraining).indexOf("fermented") === -1) {
+        fails.push("expected the morning plan's pre-training snack to be fermented");
+      }
+      var recheckCheckin = Object.assign({}, checkin, { planChange: "cancelled" });
+      var recheckPlan = FuelEngine.buildPlan("2026-12-16", recheckCheckin, "14:00", morningPlan, data);
+      var fermentedSlots = recheckPlan.slots.filter(function (s) { return tagsForSlot(s).indexOf("fermented") !== -1; });
+      if (fermentedSlots.length !== 1) fails.push("expected exactly one fermented slot after the 14:00 cancellation re-check, got " + fermentedSlots.length);
+      return fails;
+    });
+
+    // R16 placement: when a slot earlier in the preference order only has a
+    // fermented-alone option, but a later slot has a fermented+protein
+    // option, the two-pass search must prefer the fermented+protein one.
+    runCustomTest("R16 placement - prefers a fermented+protein option over fermented alone", function () {
+      var fails = [];
+      var checkin = { workDay: false, run: "easy", runLength: "over-75", strength: "light", start: "16:30", eveningOrder: "snack-first", feelings: ["slept-badly"], jointPain: 0, period: true, savedAt: "05:30" };
+      var data = Object.assign({}, baseData, { recentPlans: [] });
+      var plan = FuelEngine.buildPlan("2026-12-16", checkin, null, null, data);
+      var fermentedSlots = plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("fermented") !== -1; });
+      if (fermentedSlots.length !== 1) fails.push("expected exactly one fermented slot, got " + fermentedSlots.length);
+      var extraSlot = plan.slots.filter(function (s) { return s.time === "13:00"; })[0];
+      if (!extraSlot) {
+        fails.push("expected an extra snack at 13:00");
+      } else if (tagsForSlot(extraSlot).indexOf("protein") === -1) {
+        fails.push("13:00 extra snack has no protein");
+      }
+      return fails;
+    });
+
+    // D16 re-check: when two frozen slots both carry iron-strong+vitamin-c,
+    // the one already marked as the iron meal in the morning plan must stay
+    // the iron meal after the re-check - never the other one, even though it
+    // also qualifies by tags alone.
+    runCustomTest("D16 re-check - the already-frozen iron meal slot stays the iron meal", function () {
+      var fails = [];
+      var checkin = { workDay: true, run: "long", runLength: "30-60", strength: "light", start: "19:30", eveningOrder: "snack-first", feelings: ["slept-badly"], jointPain: 0, period: true, savedAt: "05:30" };
+      var data = Object.assign({}, baseData, { recentPlans: [] });
+      var morningPlan = FuelEngine.buildPlan("2026-12-16", checkin, null, null, data);
+
+      var frozenCandidates = morningPlan.slots.filter(function (s) {
+        return toMin(s.time) <= toMin("14:00") && tagsForSlot(s).indexOf("iron-strong") !== -1 && tagsForSlot(s).indexOf("vitamin-c") !== -1;
+      });
+      if (frozenCandidates.length < 2) {
+        fails.push("expected at least two slots at or before 14:00 with both iron-strong and vitamin-c, got " + frozenCandidates.length);
+      }
+
+      var morningIronMeal = morningPlan.slots.filter(function (s) { return s.isIronMeal; })[0];
+      if (!morningIronMeal) fails.push("expected the morning plan to have an iron meal slot");
+
+      var recheckCheckin = Object.assign({}, checkin, { planChange: "cancelled" });
+      var recheckPlan = FuelEngine.buildPlan("2026-12-16", recheckCheckin, "14:00", morningPlan, data);
+      var recheckIronMeals = recheckPlan.slots.filter(function (s) { return s.isIronMeal; });
+      if (recheckIronMeals.length !== 1) {
+        fails.push("expected exactly one iron meal slot after the re-check, got " + recheckIronMeals.length);
+      } else if (morningIronMeal && recheckIronMeals[0].time !== morningIronMeal.time) {
+        fails.push("the re-check moved the iron meal from " + morningIronMeal.time + " to " + recheckIronMeals[0].time);
+      }
+      return fails;
+    });
+
     // Repeatability: the exact same inputs always give the exact same plan.
     runCustomTest("Determinism - the same inputs give exactly the same plan", function () {
       var checkin = { workDay: true, run: "hard", runLength: "30-60", strength: "light", start: "18:30", eveningOrder: "snack-first", feelings: ["light-headed"], jointPain: 0, period: false, savedAt: "05:30" };
@@ -877,7 +953,7 @@
         long: ["60-75", "over-75"]
       };
       var strengths = ["heavy", "light", "stretch"];
-      var starts = ["06:30", "13:00", "18:30", "20:00"];
+      var starts = ["06:30", "09:00", "11:30", "13:00", "15:00", "16:30", "18:30", "20:00"];
       var eveningOrders = ["snack-first", "dinner-first"];
       var feelingsSets = [
         [], ["light-headed"], ["low-energy"], ["sore-muscles"],
@@ -889,9 +965,24 @@
       var monthDates = { 1: "2027-01-10", 4: "2027-04-10", 7: "2026-07-10", 10: "2026-10-10", 12: "2026-12-10" };
       var months = Object.keys(monthDates);
 
+      // Checks every property a plan must satisfy (G1-G12, plus the sweep's
+      // own iron-cap and fallback checks) - used for both the fresh plan and
+      // (for a session starting after 14:00) its 14:00-cancellation re-check.
+      function checkPlanInvariants(plan, def) {
+        var fails = checkGenericProperties(plan, def);
+        if (plan.usedFallback.length > 0) fails.push("fallback used: " + JSON.stringify(plan.usedFallback));
+        var normalizedRun = def.checkin.planChange === "cancelled" ? "none" : def.checkin.run;
+        var needsSecondIron = !!def.checkin.period || normalizedRun === "none";
+        if (needsSecondIron && plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; }).length > 2) {
+          fails.push("more than two iron-strong slots on a day when R11 or R13 is active");
+        }
+        return fails;
+      }
+
       var sweepFails = [];
       var sweepCount = 0;
-      var N = 400;
+      var recheckCount = 0;
+      var N = 2000;
       for (var n = 0; n < N; n++) {
         var run = runs[n % runs.length];
         var lengths = lengthsByRun[run];
@@ -939,15 +1030,39 @@
           continue;
         }
         sweepCount++;
-        var fails = checkGenericProperties(plan, def);
-        if (plan.usedFallback.length > 0) fails.push("fallback used: " + JSON.stringify(plan.usedFallback));
-        if ((run === "none" || period) && plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; }).length > 2) {
-          fails.push("more than two iron-strong slots on a run-none-or-period day");
-        }
+        var fails = checkPlanInvariants(plan, def);
         if (fails.length) sweepFails.push("n=" + n + " checkin=" + JSON.stringify(checkin) + ":\n    " + fails.join("\n    "));
+
+        // A session starting after 14:00 also gets a 14:00 cancellation
+        // re-check, run through the same invariants - the re-check changes
+        // only the rest of the day, so these must still all hold.
+        if (start !== null && toMin(start) > toMin("14:00")) {
+          var recheckCheckin = Object.assign({}, checkin, { planChange: "cancelled" });
+          var recheckDef = { date: date, checkin: recheckCheckin, dislikedFoods: [] };
+          var recheckPlan;
+          try {
+            recheckPlan = FuelEngine.buildPlan(date, recheckCheckin, "14:00", plan, data);
+          } catch (e) {
+            sweepFails.push("n=" + n + " recheck threw " + e.message + " checkin=" + JSON.stringify(recheckCheckin));
+            continue;
+          }
+          recheckCount++;
+          var recheckFails = checkPlanInvariants(recheckPlan, recheckDef);
+          // D16: if the morning plan's iron meal is already frozen (at or
+          // before 14:00), the re-check must keep that same slot as the
+          // iron meal, never swap in a different frozen slot.
+          var freshIronMeal = plan.slots.filter(function (s) { return s.isIronMeal; })[0];
+          if (freshIronMeal && toMin(freshIronMeal.time) <= toMin("14:00")) {
+            var recheckIronMeal = recheckPlan.slots.filter(function (s) { return s.isIronMeal; })[0];
+            if (!recheckIronMeal || recheckIronMeal.time !== freshIronMeal.time) {
+              recheckFails.push("frozen iron meal moved from " + freshIronMeal.time + " to " + (recheckIronMeal ? recheckIronMeal.time : "none"));
+            }
+          }
+          if (recheckFails.length) sweepFails.push("n=" + n + " recheck (14:00 cancellation) checkin=" + JSON.stringify(recheckCheckin) + ":\n    " + recheckFails.join("\n    "));
+        }
       }
 
-      log("Sweep: " + sweepCount + " combinations checked, " + sweepFails.length + " with failures.");
+      log("Sweep: " + sweepCount + " combinations checked (" + recheckCount + " with a 14:00 cancellation re-check too), " + sweepFails.length + " with failures.");
       if (sweepFails.length) {
         sweepFails.slice(0, 20).forEach(function (f) { log("  SWEEP FAIL " + f); });
         if (sweepFails.length > 20) log("  ... and " + (sweepFails.length - 20) + " more.");
