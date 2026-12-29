@@ -4,7 +4,7 @@ Neutral content for the public repository. It describes "the user" and fake test
 
 **What this is.** An answer key for `buildPlan` and `tests.html`. Each test day lists the **properties** a correct plan must have: which slots exist and when, which tags each slot must or must not have, which rule supplies each "why," and what appears in "Skipped today." It doesn't name specific meals. Rotation and seasons mean several meals can be correct, so a test passes when **every** property holds, whichever meal the engine picked.
 
-Status: decisions D1–D14 approved Dec 1 2026. T10 and T11 added Dec 1 after the Day 7 review. T12 added, and D3/D6(d)/G8 reworded, during the Day 8 review. D10, G4, and G7 touched up, and T12's timeline text corrected, during the Day 8 fixes (v0.8.2) review.
+Status: decisions D1–D14 approved Dec 1 2026. T10 and T11 added Dec 1 after the Day 7 review. T12 added, and D3/D6(d)/G8 reworded, during the Day 8 review. D10, G4, and G7 touched up, and T12's timeline text corrected, during the Day 8 fixes (v0.8.2) review. D15–D18 added, and G3 reworded, for Day 9 (rotation, seasons, and the top-up's gentle-food check).
 
 ---
 
@@ -26,6 +26,10 @@ Status: decisions D1–D14 approved Dec 1 2026. T10 and T11 added Dec 1 after th
 | D12 | Yogurt before training | Data fix: add `pre-training` to the slots of `greek-yogurt` and of the "yogurt with banana" meal. |
 | D13 | R17's "hard session" | A hard run, or a long run over 60 minutes. Heavy strength doesn't count. |
 | D14 | Training at any time of day (including midday on half days or home days) | **Training slots first, everyday meals around them.** See section 2. |
+| D15 | Rotation order (variety across days) | Meals are tried before single foods, and single foods before pairs — a candidate is ranked only against others in its own tier, and a lower tier is tried only when nothing in the tier above fits at all. Within whichever tier has a fit, rank by, in order, moving on only to break a tie: (1) not already planned in an earlier slot today; (2) not the item in the same slot yesterday (snacks matched by kind — morning/extra/afternoon); (3) doesn't reuse a `protein` food already planned today; (4) planned fewest times in the 6 days before today; (5) first in file order. The added drink is ignored when comparing whether two items are "the same." Always repeatable: the same inputs give the same plan. |
+| D16 | Counting `iron-strong` on a re-check | A re-check counts `iron-strong` already locked into frozen slots first, wherever it sits, not just the slot types R1/R11/R13 prefer. It never re-opens a frozen slot. If the frozen slots already hold two, no more are chosen; if they hold one, at most one more is. Once the day has two (frozen, new, or both), every remaining slot leaves `iron-strong` out. A frozen slot counts as the R1 iron meal only if it has both `iron-strong` and `vitamin-c`. |
+| D17 | When is a food "in season" (seasons, variety, swaps) | A food is available if the month is in its `inSeason`, or if its `forms` include `frozen` or `canned`. A meal is available only if every one of its foods is — the engine never reads a meal's own `inSeason` (meals don't carry one). Using a food in its frozen or canned form outside its fresh months adds a short note to that slot. A food with neither a matching month nor a frozen/canned form is simply unavailable that month, so another option (the swap) gets picked instead. |
+| D18 | The top-up's gentle-food check (R10) | When R10 (stomach unsettled) is active, the top-up's single food must carry the `gut-gentle` tag itself, not merely lack `high-fiber`/`high-fat`/`spicy` — the ordinary, lack-of-those-tags meaning of "gentle" used everywhere else. (Dried fruit passes the lack-of-those-tags test but isn't tagged `gut-gentle`, so it's still kept out of the top-up specifically.) |
 
 **`workDay` means "office day."** Its label in the app is "Office day." Choose No for work-from-home days and days off. It controls the pack list and which breakfast time applies (D1). A half day at the office is an office day: set the earlier training start time, and D14 lays out the meals.
 
@@ -56,7 +60,7 @@ An everyday meal is **skipped** if it falls inside the training window (from the
 **Step 3: take-overs.** When breakfast or lunch is skipped, the training slot nearest to its anchor time takes it over. Only the pre-training snack, the dinner-first dinner, and the recovery slot can take over a meal; the top-up never does (it's a quick carb, not a meal). If two are equally near, the earlier one takes over. That slot may also use that meal's foods and meals. Its own rules still apply: for example, R3's avoids still apply to a pre-training snack that took over lunch. Dinner is always replaced by the dinner-first meal or the recovery meal, both of which already allow dinner meals.
 
 **Extras:**
-- **Extra snack** (R4 or R9): on any day, with or without a session, one extra snack, even if both rules are active, placed midway between lunch (or the slot that took over lunch) and the next slot, rounded to 15 minutes.
+- **Extra snack** (R4 or R9): on any day, with or without a session, one extra snack, even if both rules are active, placed midway between lunch (or the slot that took over lunch) and the next slot, rounded to 15 minutes. If that time falls inside the training window, it moves to midway between the recovery slot and the next slot, or 2 hours after recovery if nothing follows.
 - **R5 add-on:** S − 60m [S − 75m, S − 45m].
 
 **Which items can go in which slot**
@@ -95,8 +99,8 @@ Unless a test says otherwise:
 | --- | --- |
 | G1 | Every slot has exactly one "why," and its `whyRuleId` is in that slot's expected set (section 5). A fallback slot shows the fallback note instead. |
 | G2 | No slot contains a food with a tag that is avoided in that slot. |
-| G3 | Every item is in season for the test date and allowed in its slot (section 2). No disliked food appears. |
-| G4 | **R1:** exactly one slot is marked as the iron meal, and it contains `iron-strong` and `vitamin-c` — unless no slot fits at all, in which case "Skipped today" lists R1 (tag `iron-strong`, reason "no fitting option before training") and no slot is marked. |
+| G3 | Every item is available for the test date (D17 — fresh, or frozen/canned) and allowed in its slot (section 2). No disliked food appears. |
+| G4 | **R1:** exactly one slot is marked as the iron meal, and it contains `iron-strong` and `vitamin-c` — unless no slot fits at all, in which case "Skipped today" lists R1 (tag `iron-strong`, reason "no fitting option before training") and no slot is marked. No day ever has more than two `iron-strong` slots in total (D16). |
 | G5 | **Iron spacing:** no `iron-blocker` in the iron meal, or in any slot within 60 minutes before or after it. |
 | G6 | **R7:** breakfast has no `high-fat` food. |
 | G7 | **R16:** exactly one snack slot has a `fermented` food, it is never the same slot as the iron meal or the second iron slot, and no fermented dairy sits within 60 minutes of the iron meal. When R10 is active: no fermented food anywhere, and "Skipped today" lists R16 (tag `fermented`, avoided by R10). When no snack slot can hold one, "Skipped today" lists R16 with reason "no snack fits today." |
@@ -328,7 +332,7 @@ Also: exactly 5 slots (no 15:30 afternoon snack). The fermented snack (R16) can 
 
 ## 6. Extra checks for Day 9
 
-- **Rotation:** run T3 twice, with the first run saved as "yesterday." No slot repeats yesterday's item in the same slot when another item fits every rule.
+- **Rotation:** run T3 twice, with the first run saved as "yesterday." No slot repeats yesterday's item in the same slot (snacks matched by kind) when another meal, single food, or pair fits every rule and isn't already used elsewhere that day (D15); meals are tried before single foods, and single foods before pairs.
 - **Seasons:** run T5 with the date moved to Tuesday Jul 13 2027. No item is out of season, and the plan still meets every T5 property. Gentle iron options exist year-round (for example lean beef at lunch, and sardines as a single-food snack).
 - **Fallback list:** `tests.html` lists every slot that used the fallback. In T1–T12 and T5b that list should be empty.
 

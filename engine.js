@@ -292,6 +292,13 @@ var FuelEngine = (function () {
     if (req === "gut-gentle") {
       return tags.indexOf("high-fiber") === -1 && tags.indexOf("high-fat") === -1 && tags.indexOf("spicy") === -1;
     }
+    // Used only at the top-up when R10 is active: a literal tag, not the
+    // lack-of-disqualifying-tags derivation above. A single food (the only
+    // thing the top-up ever holds) must actually carry "gut-gentle" itself —
+    // otherwise dried fruit, which isn't tagged high-fiber either, would pass.
+    if (req === "gut-gentle-strict") {
+      return tags.indexOf("gut-gentle") !== -1;
+    }
     return tags.indexOf(req) !== -1;
   }
   function satisfiesAll(tags, required) {
@@ -305,10 +312,31 @@ var FuelEngine = (function () {
     return parseInt(dateISO.split("-")[1], 10);
   }
 
-  function isInSeason(item, month) {
+  // Whether `item` (a food) is in its fresh months this month — the literal
+  // `inSeason` field, nothing about frozen/canned forms.
+  function isFreshInSeason(item, month) {
     if (!item.inSeason || item.inSeason === "all") return true;
     if (Array.isArray(item.inSeason)) return item.inSeason.indexOf(month) !== -1;
     return true;
+  }
+
+  function hasForm(food, form) {
+    return !!(food.forms && food.forms.indexOf(form) !== -1);
+  }
+
+  // A food is available if it's fresh this month, or if it has a frozen or
+  // canned form (used outside its fresh months — see seasonNote below).
+  function isFoodAvailable(food, month) {
+    return isFreshInSeason(food, month) || hasForm(food, "frozen") || hasForm(food, "canned");
+  }
+
+  // A meal is available only if every one of its foods is — meals don't
+  // carry their own season data.
+  function isMealAvailable(meal, byId, month) {
+    return (meal.foods || []).every(function (fid) {
+      var f = byId[fid];
+      return !!f && isFoodAvailable(f, month);
+    });
   }
 
   function mealContainsDisliked(meal, disliked) {
@@ -366,10 +394,53 @@ var FuelEngine = (function () {
     return options;
   }
 
-  // Finds the first candidate (a meal, or 1-2 single foods, each optionally
-  // paired with a drink) in file order that satisfies every tag in
-  // `required`, no tag in `avoided`, is in season, and isn't disliked. The
-  // drink is tried as part of the match itself — alone, then with water,
+  // A candidate's identity for rotation purposes — a meal id, or the sorted
+  // food ids of a single/pair, always ignoring the added drink.
+  function itemKeyForCandidate(candidate) {
+    if (candidate.type === "meal") return "meal:" + candidate.meal.id;
+    return "foods:" + candidate.foods.map(function (f) { return f.id; }).slice().sort().join("+");
+  }
+
+  function proteinFoodIdsForCandidate(candidate, byId) {
+    var ids = candidate.type === "meal" ? candidate.meal.foods : candidate.foods.map(function (f) { return f.id; });
+    return (ids || []).filter(function (fid) { var f = byId[fid]; return f && (f.tags || []).indexOf("protein") !== -1; });
+  }
+
+  function compareScores(a, b) {
+    for (var k = 0; k < a.length; k++) { if (a[k] !== b[k]) return a[k] - b[k]; }
+    return 0;
+  }
+
+  // Picks the best of several equally-eligible candidates by the five
+  // rotation tie-breakers, moving on only when the earlier one ties:
+  // already used elsewhere today, the same slot yesterday, reuses a protein
+  // food already used today, how often it showed up in the last 6 days,
+  // then file order (so the result is always exactly repeatable).
+  function rankAndPick(candidates, rot, byId) {
+    if (!candidates.length) return null;
+    var best = null, bestScore = null;
+    candidates.forEach(function (c, i) {
+      var key = itemKeyForCandidate(c);
+      var proteinIds = proteinFoodIdsForCandidate(c, byId);
+      var score = [
+        rot.plannedTodayKeys[key] ? 1 : 0,
+        rot.yesterdayKey && rot.yesterdayKey === key ? 1 : 0,
+        proteinIds.some(function (pid) { return rot.plannedTodayProteinFoodIds[pid]; }) ? 1 : 0,
+        rot.recentCounts[key] || 0,
+        i
+      ];
+      if (!best || compareScores(score, bestScore) < 0) { best = c; bestScore = score; }
+    });
+    return best;
+  }
+
+  // Finds the best candidate (a meal, or 1-2 single foods, each optionally
+  // paired with a drink) that satisfies every tag in `required`, no tag in
+  // `avoided`, is available this month, and isn't disliked. Meals are tried
+  // first; single foods, then pairs of foods, only when no meal fits at all.
+  // Within whichever tier has any match, the rotation tie-breakers (above)
+  // pick the winner among every match in that tier, not just the first.
+  // The drink is tried as part of the match itself — alone, then with water,
   // then with water-electrolyte — so a slot that needs fluid/salty on top
   // of its other tags doesn't need a single food to carry everything itself.
   // No drop/fallback logic here — that's layered on top by fillOneSlot, below.
@@ -397,27 +468,35 @@ var FuelEngine = (function () {
     }
 
     var meals = ctx.data.meals.filter(function (m) {
-      return mealEligible(m, ctx.allow.meals, ctx.allow.excludeMealOwnSlots) && isInSeason(m, ctx.month) && !mealContainsDisliked(m, ctx.dislikedFoods);
+      return mealEligible(m, ctx.allow.meals, ctx.allow.excludeMealOwnSlots) && isMealAvailable(m, ctx.byId, ctx.month) && !mealContainsDisliked(m, ctx.dislikedFoods);
     });
-    for (var i = 0; i < meals.length; i++) {
-      var match = tryMatch(ctx.mealTags[meals[i].id], []);
-      if (match) return { type: "meal", meal: meals[i], tags: match.tags, drink: match.drink };
-    }
+    var mealMatches = [];
+    meals.forEach(function (m) {
+      var match = tryMatch(ctx.mealTags[m.id], []);
+      if (match) mealMatches.push({ type: "meal", meal: m, tags: match.tags, drink: match.drink });
+    });
+    if (mealMatches.length) return rankAndPick(mealMatches, ctx.rot, ctx.byId);
+
     if (ctx.allow.singles) {
       var foods = ctx.data.foods.filter(function (f) {
-        return foodEligibleForSingles(f, ctx.allow.singles) && isInSeason(f, ctx.month) && ctx.dislikedFoods.indexOf(f.id) === -1;
+        return foodEligibleForSingles(f, ctx.allow.singles) && isFoodAvailable(f, ctx.month) && ctx.dislikedFoods.indexOf(f.id) === -1;
       });
-      for (var a = 0; a < foods.length; a++) {
-        var matchA = tryMatch(foods[a].tags || [], [foods[a].id]);
-        if (matchA) return { type: "foods", foods: [foods[a]], tags: matchA.tags, drink: matchA.drink };
-      }
+      var singleMatches = [];
+      foods.forEach(function (f) {
+        var match = tryMatch(f.tags || [], [f.id]);
+        if (match) singleMatches.push({ type: "foods", foods: [f], tags: match.tags, drink: match.drink });
+      });
+      if (singleMatches.length) return rankAndPick(singleMatches, ctx.rot, ctx.byId);
+
+      var pairMatches = [];
       for (var b = 0; b < foods.length; b++) {
         for (var c = b + 1; c < foods.length; c++) {
           var unionTags = (foods[b].tags || []).concat(foods[c].tags || []);
           var matchBC = tryMatch(unionTags, [foods[b].id, foods[c].id]);
-          if (matchBC) return { type: "foods", foods: [foods[b], foods[c]], tags: matchBC.tags, drink: matchBC.drink };
+          if (matchBC) pairMatches.push({ type: "foods", foods: [foods[b], foods[c]], tags: matchBC.tags, drink: matchBC.drink });
         }
       }
+      if (pairMatches.length) return rankAndPick(pairMatches, ctx.rot, ctx.byId);
     }
     return null;
   }
@@ -453,7 +532,7 @@ var FuelEngine = (function () {
     }
     if (!candidate) {
       var fallbackFoods = ctx.data.foods.filter(function (f) {
-        return isInSeason(f, ctx.month) && ctx.dislikedFoods.indexOf(f.id) === -1 &&
+        return isFoodAvailable(f, ctx.month) && ctx.dislikedFoods.indexOf(f.id) === -1 &&
           hasTagReq(f.tags || [], "gut-gentle") && !hasAnyOf(f.tags || [], avoidTags);
       });
       var carb = fallbackFoods.filter(function (f) { return hasTagReq(f.tags || [], "carb"); })[0];
@@ -540,7 +619,62 @@ var FuelEngine = (function () {
     });
 
     var mealTags = {};
-    data.meals.forEach(function (m) { mealTags[m.id] = computeMealTags(m, byId); });
+    var mealsById = {};
+    data.meals.forEach(function (m) { mealTags[m.id] = computeMealTags(m, byId); mealsById[m.id] = m; });
+
+    // ---- Rotation bookkeeping (D15): what's already been used today, what
+    // was in each slot yesterday, and how often each item turned up in the
+    // last 6 days. Shared, mutable, and updated as slots are filled in time
+    // order, so "already planned today" always means the earlier slots.
+    var recentPlans = data.recentPlans || [];
+
+    function slotIdentity(s) { return s.slot === "snack" ? "snack:" + (s.kind || "") : s.slot; }
+
+    // A candidate's rotation identity, ignoring the added drink: a meal id,
+    // or the sorted food ids.
+    function itemKeyFromIds(mealId, foodIds) {
+      if (mealId) return "meal:" + mealId;
+      var ids = (foodIds || []).filter(function (id) { return id !== "water" && id !== "water-electrolyte"; });
+      if (!ids.length) return null;
+      return "foods:" + ids.slice().sort().join("+");
+    }
+
+    function proteinFoodIdsFromRawSlot(slot) {
+      var ids = slot.mealId ? ((mealsById[slot.mealId] || {}).foods || []) : (slot.foodIds || []);
+      return ids.filter(function (fid) { var f = byId[fid]; return f && (f.tags || []).indexOf("protein") !== -1; });
+    }
+
+    var recentCounts = {};
+    recentPlans.forEach(function (rp) {
+      ((rp.plan && rp.plan.slots) || []).forEach(function (s) {
+        var key = itemKeyFromIds(s.mealId, s.foodIds);
+        if (key) recentCounts[key] = (recentCounts[key] || 0) + 1;
+      });
+    });
+
+    function prevCalendarDate(dateISO) {
+      var d = new Date(dateISO + "T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() - 1);
+      return d.toISOString().slice(0, 10);
+    }
+    var yesterdayEntry = recentPlans.filter(function (rp) { return rp.date === prevCalendarDate(planDate); })[0];
+    var yesterdayMap = {};
+    if (yesterdayEntry) {
+      ((yesterdayEntry.plan && yesterdayEntry.plan.slots) || []).forEach(function (s) {
+        var key = itemKeyFromIds(s.mealId, s.foodIds);
+        if (key) yesterdayMap[slotIdentity(s)] = key;
+      });
+    }
+
+    var rotState = { plannedTodayKeys: {}, plannedTodayProteinFoodIds: {}, recentCounts: recentCounts };
+    function rotFor(slot) {
+      return {
+        plannedTodayKeys: rotState.plannedTodayKeys,
+        plannedTodayProteinFoodIds: rotState.plannedTodayProteinFoodIds,
+        recentCounts: rotState.recentCounts,
+        yesterdayKey: yesterdayMap[slotIdentity(slot)] || null
+      };
+    }
 
     var sessionPlanned = !!session;
     var dinnerFirstActive = sessionPlanned && rawCheckin.eveningOrder === "dinner-first";
@@ -640,6 +774,11 @@ var FuelEngine = (function () {
         req(i, "gut-gentle", "R10", i === 0);
         avd(i, "high-fiber"); avd(i, "high-fat"); avd(i, "spicy"); avd(i, "fermented");
       });
+      // The top-up only ever holds a single food, and a lack of high-fiber/
+      // high-fat/spicy isn't enough there — it must carry "gut-gentle" itself,
+      // so dried fruit (gentle by that absence, but not actually tagged
+      // gentle) doesn't get through.
+      if (topIdx !== undefined) req(topIdx, "gut-gentle-strict", "R10");
     }
 
     // R7: breakfast's small/low-fat portion and avoid; the avoid also
@@ -735,7 +874,8 @@ var FuelEngine = (function () {
     function findCandidateForSlot(slot, idx, dinnerFirstActive, byId, mealTags, data, month, dislikedFoods, requiredTags, avoidTags) {
       var ctx = {
         data: data, byId: byId, mealTags: mealTags, month: month, dislikedFoods: dislikedFoods,
-        allow: slotAllowances(slot.slot, tookOverListFor(slot), dinnerFirstActive)
+        allow: slotAllowances(slot.slot, tookOverListFor(slot), dinnerFirstActive),
+        rot: rotFor(slot)
       };
       return findCandidate(ctx, requiredTags, avoidTags);
     }
@@ -754,46 +894,77 @@ var FuelEngine = (function () {
     }
 
     var skipped = [];
-    var ironSlots = []; // [firstIdx, secondIdx?]
+
+    // D16: on a re-check, count iron-strong already locked into frozen
+    // slots first — wherever it sits, not just the slot types R1/R11/R13
+    // would normally prefer. A re-check never re-opens those; it only
+    // decides how many MORE iron-strong slots (if any) the rest of today
+    // still gets. A frozen slot counts as the R1 iron meal only if it has
+    // both iron-strong and vitamin-c.
+    var frozenIronIdxs = [];
+    slots.forEach(function (s, i) {
+      if (s.__frozen && frozenSlotTags(s).indexOf("iron-strong") !== -1) frozenIronIdxs.push(i);
+    });
+    var frozenIronMealIdx = frozenIronIdxs.filter(function (i) {
+      return frozenSlotTags(slots[i]).indexOf("vitamin-c") !== -1;
+    })[0];
+    if (frozenIronMealIdx !== undefined) slots[frozenIronMealIdx].isIronMeal = true;
 
     var needsSecondIron = flags.r11 || flags.r13;
     var ironBudget = needsSecondIron ? 2 : 1;
-    var candidatesTried = ironPreferenceOrder();
-    for (var ci = 0; ci < candidatesTried.length && ironSlots.length < ironBudget; ci++) {
+    var newIronSlotsNeeded = Math.max(0, ironBudget - frozenIronIdxs.length);
+
+    var ironSlots = frozenIronIdxs.slice(); // frozen + newly-chosen, for the day's total
+    var ironMealIdx = frozenIronMealIdx; // the slot that actually holds R1 (iron + vitamin-c)
+    var newIronCount = 0;
+    var candidatesTried = ironPreferenceOrder().filter(function (idx) {
+      return ironSlots.indexOf(idx) === -1 && !slots[idx].__frozen;
+    });
+    for (var ci = 0; ci < candidatesTried.length && newIronCount < newIronSlotsNeeded; ci++) {
       var idx = candidatesTried[ci];
-      var extra = ironSlots.length === 0 ? ["iron-strong", "vitamin-c"] : ["iron-strong"];
+      var wantsR1 = ironMealIdx === undefined;
+      var extra = wantsR1 ? ["iron-strong", "vitamin-c"] : ["iron-strong"];
       if (byTagOk(idx, extra)) {
         ironSlots.push(idx);
+        newIronCount++;
+        if (wantsR1) { slots[idx].isIronMeal = true; ironMealIdx = idx; }
       }
     }
 
-    if (ironSlots.length >= 1) {
-      slots[ironSlots[0]].isIronMeal = true;
-      req(ironSlots[0], "iron-strong", "R1"); req(ironSlots[0], "vitamin-c", "R1");
+    if (ironMealIdx !== undefined) {
+      req(ironMealIdx, "iron-strong", "R1"); req(ironMealIdx, "vitamin-c", "R1");
       // R1's avoid: no iron-blocker in the iron meal, or within 60 minutes
       // before or after it (G5). This is scoped to the R1 slot specifically,
       // not any second iron-strong slot from R11/R13.
-      var ironMealTime = toMinutes(slots[ironSlots[0]].time);
+      var ironMealTime = toMinutes(slots[ironMealIdx].time);
       slots.forEach(function (s, i) {
         if (Math.abs(toMinutes(s.time) - ironMealTime) <= 60) avd(i, "iron-blocker");
       });
       if (flags.r2) {
-        var t0 = toMinutes(slots[ironSlots[0]].time);
+        var t0 = toMinutes(slots[ironMealIdx].time);
         if (t0 < sessionStartMin || t0 >= sessionEndMin + 360) {
-          req(ironSlots[0], null, "R2");
+          req(ironMealIdx, null, "R2");
         }
       }
-      if (flags.r13) req(ironSlots[0], "iron-strong", "R13");
+      if (flags.r13) req(ironMealIdx, "iron-strong", "R13");
     } else {
       skipped.push({ ruleId: "R1", tag: "iron-strong", reason: "no fitting option before training" });
     }
-    if (ironSlots.length >= 2) {
-      if (flags.r13) req(ironSlots[1], "iron-strong", "R13");
-      if (flags.r11) req(ironSlots[1], "iron-strong", "R11");
-    } else if (needsSecondIron && ironSlots.length < 2) {
+
+    var secondIronIdx = ironSlots.filter(function (i) { return i !== ironMealIdx; })[0];
+    if (secondIronIdx !== undefined) {
+      if (flags.r13) req(secondIronIdx, "iron-strong", "R13");
+      if (flags.r11) req(secondIronIdx, "iron-strong", "R11");
+    } else if (needsSecondIron) {
       var secondRuleId = flags.r11 ? "R11" : "R13";
       skipped.push({ ruleId: secondRuleId, tag: "iron-strong", reason: "no fitting option before training" });
     }
+
+    // D16 / rotation cap: only once the day actually has two iron-strong
+    // slots (frozen or chosen) does every other slot leave it out — on an
+    // ordinary day with just one (or none), extra iron-strong food
+    // elsewhere is welcome, so rotation isn't blocked from offering it.
+    var ironCapped = ironSlots.length >= 2;
 
     // R16: the one fermented snack.
     var fermentedIdx = -1;
@@ -828,11 +999,23 @@ var FuelEngine = (function () {
     // ---- Generic per-slot fill ----
     var usedFallback = [];
     slots.forEach(function (slot, i) {
-      if (slot.__frozen) { delete slot.__frozen; return; }
+      if (slot.__frozen) {
+        // A frozen slot still counts toward rotation — later slots must see
+        // it as already used today, same as a freshly-filled one.
+        var frozenKey = itemKeyFromIds(slot.mealId, slot.foodIds);
+        if (frozenKey) {
+          rotState.plannedTodayKeys[frozenKey] = true;
+          proteinFoodIdsFromRawSlot(slot).forEach(function (pid) { rotState.plannedTodayProteinFoodIds[pid] = true; });
+        }
+        delete slot.__frozen;
+        return;
+      }
 
       var allow = slotAllowances(slot.slot, tookOverListFor(slot), dinnerFirstActive);
-      var avoidTags = unique(avoid[i]).concat(i === fermentedIdx ? [] : ["fermented"]);
-      var ctx = { data: data, byId: byId, mealTags: mealTags, month: month, dislikedFoods: dislikedFoods, allow: allow };
+      var avoidTags = unique(avoid[i])
+        .concat(i === fermentedIdx ? [] : ["fermented"])
+        .concat(ironCapped && ironSlots.indexOf(i) === -1 ? ["iron-strong"] : []);
+      var ctx = { data: data, byId: byId, mealTags: mealTags, month: month, dislikedFoods: dislikedFoods, allow: allow, rot: rotFor(slot) };
 
       var result = fillOneSlot(ctx, required[i], avoidTags);
       var candidate = result.candidate;
@@ -850,6 +1033,23 @@ var FuelEngine = (function () {
       } else {
         items = candidate.foods.map(function (f) { return { id: f.id, name: f.name }; });
         foodIds = candidate.foods.map(function (f) { return f.id; });
+      }
+
+      if (!candidate.isFallback) {
+        rotState.plannedTodayKeys[itemKeyForCandidate(candidate)] = true;
+        proteinFoodIdsForCandidate(candidate, byId).forEach(function (pid) { rotState.plannedTodayProteinFoodIds[pid] = true; });
+
+        if (candidate.type === "meal" && candidate.meal.pairingTip) {
+          slot.pairingTip = candidate.meal.pairingTip;
+        }
+        var baseFoodIds = candidate.type === "meal" ? candidate.meal.foods : candidate.foods.map(function (f) { return f.id; });
+        var nonFresh = baseFoodIds.map(function (fid) { return byId[fid]; }).filter(function (f) {
+          return f && !isFreshInSeason(f, month) && (hasForm(f, "frozen") || hasForm(f, "canned"));
+        });
+        if (nonFresh.length) {
+          var swapWords = nonFresh.map(function (f) { return (hasForm(f, "frozen") ? "frozen " : "canned ") + f.name; });
+          slot.seasonNote = "Use " + swapWords.join(" and ") + ": fresh is out of season.";
+        }
       }
 
       var portion;
@@ -960,7 +1160,10 @@ var FuelEngine = (function () {
 
   return {
     buildPlan: buildPlan,
-    _internal: { toMinutes: toMinutes, toHHMM: toHHMM, buildFullTimeline: buildFullTimeline, fillFoodPlan: fillFoodPlan }
+    _internal: {
+      toMinutes: toMinutes, toHHMM: toHHMM, buildFullTimeline: buildFullTimeline, fillFoodPlan: fillFoodPlan,
+      isFreshInSeason: isFreshInSeason, isFoodAvailable: isFoodAvailable, isMealAvailable: isMealAvailable
+    }
   };
 })();
 

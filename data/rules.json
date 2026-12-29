@@ -8,7 +8,8 @@
     "why": "Light-headedness this often is worth checking with a doctor.",
     "sources": ["https://www.nhs.uk/symptoms/dizziness/"],
     "evidence": "strong",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "S2",
@@ -19,7 +20,8 @@
     "why": "Pain this high is worth raising with a physio before training.",
     "sources": ["guardrail"],
     "evidence": "n/a",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "S3",
@@ -30,7 +32,8 @@
     "why": "Missing periods for three months is worth checking with a doctor; hard training and not eating enough can be one cause.",
     "sources": ["https://www.nhs.uk/conditions/stopped-or-missed-periods/"],
     "evidence": "strong",
-    "studiedInWomen": "yes"
+    "studiedInWomen": "yes",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R8",
@@ -49,7 +52,8 @@
       "https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"
     ],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R10",
@@ -65,7 +69,8 @@
     "why": "Gentle foods today; beans and lentils can wait until tomorrow.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R11",
@@ -76,7 +81,8 @@
     "why": "Periods increase iron losses, so today gets an extra iron food.",
     "sources": ["https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"],
     "evidence": "strong",
-    "studiedInWomen": "yes"
+    "studiedInWomen": "yes",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R9",
@@ -90,7 +96,8 @@
     "why": "A tired body needs steadier fuel today.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R18a",
@@ -104,7 +111,8 @@
     "why": "An early, lighter dinner leaves time to digest before training.",
     "sources": ["app-logic"],
     "evidence": "n/a",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R14",
@@ -118,7 +126,8 @@
     "why": "No session, so the everyday meals return to their normal times.",
     "sources": ["app-logic"],
     "evidence": "n/a",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R15",
@@ -132,7 +141,8 @@
     "why": "The plan follows training, not the clock.",
     "sources": ["app-logic"],
     "evidence": "n/a",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R3",
@@ -149,7 +159,8 @@
     "why": "Fuels the long gap before the session.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "strong",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R4",
@@ -170,7 +181,8 @@
       "https://pmc.ncbi.nlm.nih.gov/articles/PMC5596471"
     ],
     "evidence": "strong",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R18b",
@@ -188,7 +200,8 @@
     "why": "A lighter early dinner fuels the session without upsetting the stomach.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "strong",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R12",
@@ -206,7 +219,8 @@
     "why": "Tomorrow's run is fuelled tonight.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "strong",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R2",
@@ -220,7 +234,8 @@
       "https://pubmed.ncbi.nlm.nih.gov/35661896/"
     ],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R6",
@@ -234,7 +249,8 @@
     "why": "Carbs refill energy and protein repairs muscle.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "strong",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R17",
@@ -245,7 +261,8 @@
     "why": "Alcohol can slow recovery after hard sessions.",
     "sources": ["https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf"],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R13",
@@ -256,7 +273,8 @@
     "why": "Days without a run are good days for absorbing iron.",
     "sources": ["https://link.springer.com/article/10.1007/s40279-023-01874-5"],
     "evidence": "moderate",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R5",
@@ -270,7 +288,8 @@
     "why": "May help tendons rebuild; promising, not proven, and studied only in men.",
     "sources": ["https://pubmed.ncbi.nlm.nih.gov/27852613/"],
     "evidence": "promising",
-    "studiedInWomen": "no"
+    "studiedInWomen": "no",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R1",
@@ -287,7 +306,8 @@
       "https://ods.od.nih.gov/factsheets/Iron-Consumer/"
     ],
     "evidence": "strong",
-    "studiedInWomen": "yes"
+    "studiedInWomen": "yes",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R7",
@@ -301,7 +321,8 @@
     "why": "A smaller, lower-fat breakfast; extra food moves to the mid-morning snack.",
     "sources": ["user-preference"],
     "evidence": "preference",
-    "studiedInWomen": "n/a"
+    "studiedInWomen": "n/a",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R16",
@@ -315,7 +336,8 @@
       "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"
     ],
     "evidence": "promising",
-    "studiedInWomen": "mixed"
+    "studiedInWomen": "mixed",
+    "lastChecked": "2026-12-01"
   },
   {
     "id": "R19",

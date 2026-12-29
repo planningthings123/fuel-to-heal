@@ -127,6 +127,27 @@ var FuelDB = (function () {
     });
   }
 
+  // The saved plans of up to `days` calendar days before `date` (D15
+  // rotation), each as { date, plan }. A missing day, or a record with no
+  // plan, is just left out — the caller treats that the same as no history.
+  function getRecentDayRecords(date, days) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var d = new Date(date + "T00:00:00Z");
+        d.setUTCDate(d.getUTCDate() - days);
+        var startDate = d.toISOString().slice(0, 10);
+        var range = IDBKeyRange.bound(startDate, date, false, true); // [start, date)
+        var tx = db.transaction("dayRecords", "readonly");
+        var req = tx.objectStore("dayRecords").getAll(range);
+        req.onsuccess = function () {
+          var records = req.result || [];
+          resolve(records.filter(function (r) { return r.plan; }).map(function (r) { return { date: r.date, plan: r.plan }; }));
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
   return {
     getSetting: getSetting,
     setSetting: setSetting,
@@ -134,6 +155,7 @@ var FuelDB = (function () {
     setWeekOverride: setWeekOverride,
     getDayRecord: getDayRecord,
     saveCheckin: saveCheckin,
-    savePlan: savePlan
+    savePlan: savePlan,
+    getRecentDayRecords: getRecentDayRecords
   };
 })();

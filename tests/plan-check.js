@@ -62,20 +62,23 @@ function toMin(hhmm) {
   return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
 }
 
-// Is there any in-season, non-disliked meal or food for this slot type that
-// carries `tag`? Used by G11 to tell a real drop (nothing could have had
-// protein) from a bug (something could have, but didn't).
+var isFoodAvailable = FuelEngine._internal.isFoodAvailable;
+var isMealAvailable = FuelEngine._internal.isMealAvailable;
+
+// Is there any available (D17), non-disliked meal or food for this slot
+// type that carries `tag`? Used by G11 to tell a real drop (nothing could
+// have had protein) from a bug (something could have, but didn't).
 function anyOptionWithTag(slotType, month, disliked, tag) {
   var hasIt = meals.some(function (m) {
     if (m.slots.indexOf(slotType) === -1) return false;
-    if (m.inSeason !== "all" && m.inSeason.indexOf(month) === -1) return false;
+    if (!isMealAvailable(m, foodsById, month)) return false;
     if (m.foods.some(function (fid) { return disliked.indexOf(fid) !== -1; })) return false;
     return (mealTagsById[m.id] || []).indexOf(tag) !== -1;
   });
   if (hasIt) return true;
   return foods.some(function (f) {
     if (f.slots.indexOf(slotType) === -1) return false;
-    if (f.inSeason !== "all" && f.inSeason.indexOf(month) === -1) return false;
+    if (!isFoodAvailable(f, month)) return false;
     if (disliked.indexOf(f.id) !== -1) return false;
     return (f.tags || []).indexOf(tag) !== -1;
   });
@@ -121,8 +124,8 @@ function checkGenericProperties(plan, def) {
     ids.forEach(function (fid) {
       if (disliked.indexOf(fid) !== -1) fails.push("G3: " + s.time + " " + s.slot + " contains disliked food " + fid);
       var f = foodsById[fid];
-      if (f && f.inSeason !== "all" && f.inSeason.indexOf(month) === -1) {
-        fails.push("G3: " + s.time + " " + s.slot + " food " + fid + " not in season for month " + month);
+      if (f && !isFoodAvailable(f, month)) {
+        fails.push("G3: " + s.time + " " + s.slot + " food " + fid + " not available for month " + month);
       }
     });
   });
@@ -137,6 +140,9 @@ function checkGenericProperties(plan, def) {
     }
   } else if (ironMealSlots.length !== 0) {
     fails.push("G4: R1 recorded as skipped but a slot is still marked as the iron meal");
+  }
+  if (ironSlotsAll.length > 2) {
+    fails.push("G4: more than two iron-strong slots in one day (" + ironSlotsAll.length + ")");
   }
 
   // G5
@@ -219,7 +225,8 @@ function runPlanTest(def) {
     foods: foods, meals: meals, rules: rules,
     dislikedFoods: def.dislikedFoods || [],
     region: "ca",
-    tomorrowEffectiveDay: def.tomorrowEffectiveDay || null
+    tomorrowEffectiveDay: def.tomorrowEffectiveDay || null,
+    recentPlans: def.recentPlans || []
   };
   var plan = FuelEngine.buildPlan(def.date, def.checkin, def.fromTime || null, def.earlierPlan || null, data);
   var fails = [];
@@ -426,7 +433,17 @@ runPlanTest({
     { time: "17:45", slot: "top-up", needs: ["gut-gentle", "fast-carb"], why: ["R4"] },
     { time: "20:00", slot: "recovery", needs: ["gut-gentle", "carb", "protein", "fluid"], never: ["alcohol", "iron-strong"], why: ["R6"] }
   ],
-  skipped: [{ ruleId: "R16", tag: "fermented", reason: "avoided by R10" }]
+  skipped: [{ ruleId: "R16", tag: "fermented", reason: "avoided by R10" }],
+  extra: function (plan, tagsForSlot) {
+    // D18: the top-up's food must carry the literal "gut-gentle" tag, not
+    // just lack high-fiber/high-fat/spicy (dried fruit lacks those tags too
+    // but isn't tagged gentle, so it must never be the top-up here).
+    var topUp = plan.slots.filter(function (s) { return s.slot === "top-up"; })[0];
+    if (!topUp || tagsForSlot(topUp).indexOf("gut-gentle") === -1) {
+      return ["top-up food must literally carry the gut-gentle tag (D18)"];
+    }
+    return [];
+  }
 });
 
 // ---- T8 ----
@@ -598,7 +615,242 @@ runPlanTest({
   }
 });
 
+// ---- Day 9 extra checks (rotation, seasons, the top-up's gentle check) ----
+function runCustomTest(label, fn) {
+  totalCount++;
+  var fails;
+  try {
+    fails = fn() || [];
+  } catch (e) {
+    fails = ["threw: " + e.message];
+  }
+  var ok = fails.length === 0;
+  if (ok) passCount++;
+  console.log((ok ? "PASS" : "FAIL") + "  " + label);
+  if (!ok) fails.forEach(function (f) { console.log("    - " + f); });
+  console.log();
+}
+
+var baseData = { foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null };
+
+// D15: run T3 twice, with the first run saved as "yesterday" — breakfast has
+// several fitting options (toast-egg, rice-egg-bowl, and others all satisfy
+// R7/R19 there), so the repeat must lose to whichever else fits.
+runCustomTest("Rotation (D15) - T3 run twice, first saved as yesterday", function () {
+  var t3Checkin = { workDay: true, run: "none", runLength: null, strength: "heavy", start: "18:30", eveningOrder: "snack-first", feelings: [], jointPain: 0, period: true, savedAt: "05:30" };
+  var plan1 = FuelEngine.buildPlan("2026-12-10", t3Checkin, null, null, Object.assign({}, baseData, { recentPlans: [] }));
+  var plan2 = FuelEngine.buildPlan("2026-12-10", t3Checkin, null, null, Object.assign({}, baseData, { recentPlans: [{ date: "2026-12-09", plan: plan1 }] }));
+  var b1 = plan1.slots.filter(function (s) { return s.slot === "breakfast"; })[0];
+  var b2 = plan2.slots.filter(function (s) { return s.slot === "breakfast"; })[0];
+  if (!b1 || !b2) return ["missing breakfast slot"];
+  if (b1.mealId === b2.mealId && JSON.stringify(b1.foodIds) === JSON.stringify(b2.foodIds)) {
+    return ["breakfast repeated yesterday's item (" + b1.mealId + ") even though another option fits"];
+  }
+  return [];
+});
+
+// D17: T5 moved to Jul 13 2027 — every T5 property still holds, with gentle
+// iron options that exist year-round (lean beef or canned sardines don't
+// need a fresh month; mandarin-based meals do, so they're swapped out).
+var T5JulySlots = [
+  { time: "05:45", slot: "breakfast", needs: ["gut-gentle", "protein"], why: ["R10"] },
+  { time: "10:00", slot: "snack", needs: ["gut-gentle", "protein"] },
+  { time: "12:00", slot: "lunch", needs: ["gut-gentle", "protein"] },
+  { time: "16:00", slot: "pre-training", needs: ["gut-gentle", "carb", "protein"], why: ["R3"] },
+  { time: "20:00", slot: "recovery", needs: ["gut-gentle", "carb", "protein"], never: ["iron-strong"], why: ["R6"] }
+];
+runPlanTest({
+  label: "T5 on Jul 13 2027 (D17) - seasons: every T5 property still holds",
+  date: "2027-07-13",
+  checkin: T5checkin,
+  slots: T5JulySlots,
+  skipped: [{ ruleId: "R16", tag: "fermented", reason: "avoided by R10" }],
+  extra: function (plan, tagsForSlot) {
+    var fails = [];
+    plan.slots.forEach(function (s) {
+      ["high-fiber", "high-fat", "spicy", "fermented"].forEach(function (bad) {
+        if (tagsForSlot(s).indexOf(bad) !== -1) fails.push(s.time + " " + s.slot + ": R10 active, should never have " + bad);
+      });
+    });
+    var ironSlots = plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; });
+    if (ironSlots.length !== 2) fails.push("expected exactly 2 iron-strong slots, got " + ironSlots.length);
+    var r1Slot = plan.slots.filter(function (s) { return s.slot === "lunch"; })[0];
+    if (!r1Slot || tagsForSlot(r1Slot).indexOf("vitamin-c") === -1) fails.push("R1 iron meal (lunch) should also have vitamin-c");
+    if (!r1Slot || r1Slot.whyRuleId !== "R2") fails.push("R1 iron meal (lunch) why should be R2");
+    var other = ironSlots.filter(function (s) { return s !== r1Slot; })[0];
+    if (!other || other.whyRuleId !== "R11") fails.push("second iron slot's why should be R11, got " + (other && other.whyRuleId));
+    return fails;
+  }
+});
+
+// D16: the day's iron-strong slots never exceed two, across a 14:00 cancel
+// re-check, on both an afternoon-start and an evening-start session day,
+// each with varied recent plans feeding the rotation.
+runCustomTest("D16 - iron cap holds across a 14:00 cancel re-check, with varied recent plans", function () {
+  var fails = [];
+  var recentPlans = [];
+  ["2026-12-10", "2026-12-11", "2026-12-12"].forEach(function (d, i) {
+    var rc = {
+      workDay: true, run: i % 2 === 0 ? "none" : "easy", runLength: i % 2 === 0 ? null : "30-60",
+      strength: "light", start: i % 2 === 0 ? null : "18:30", eveningOrder: "snack-first",
+      feelings: [], jointPain: 0, period: true, savedAt: "05:30"
+    };
+    var rplan = FuelEngine.buildPlan(d, rc, null, null, Object.assign({}, baseData, { recentPlans: recentPlans.slice() }));
+    recentPlans.push({ date: d, plan: rplan });
+  });
+
+  [{ label: "afternoon", start: "14:30" }, { label: "evening", start: "19:00" }].forEach(function (variant) {
+    var checkin = { workDay: true, run: "none", runLength: null, strength: "heavy", start: variant.start, eveningOrder: "snack-first", feelings: [], jointPain: 0, period: true, savedAt: "05:30" };
+    var data = Object.assign({}, baseData, { recentPlans: recentPlans });
+    var morningPlan = FuelEngine.buildPlan("2026-12-13", checkin, null, null, data);
+    var ironMorning = morningPlan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; });
+    if (ironMorning.length > 2) fails.push(variant.label + "-session morning plan has " + ironMorning.length + " iron-strong slots");
+
+    var recheckCheckin = Object.assign({}, checkin, { planChange: "cancelled", feelings: ["light-headed"] });
+    var recheckPlan = FuelEngine.buildPlan("2026-12-13", recheckCheckin, "14:00", morningPlan, data);
+    var ironRecheck = recheckPlan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; });
+    if (ironRecheck.length > 2) fails.push(variant.label + "-session 14:00 re-check has " + ironRecheck.length + " iron-strong slots");
+  });
+
+  return fails;
+});
+
+// Repeatability: the exact same inputs always give the exact same plan.
+runCustomTest("Determinism - the same inputs give exactly the same plan", function () {
+  var checkin = { workDay: true, run: "hard", runLength: "30-60", strength: "light", start: "18:30", eveningOrder: "snack-first", feelings: ["light-headed"], jointPain: 0, period: false, savedAt: "05:30" };
+  var data = Object.assign({}, baseData, { recentPlans: [] });
+  var plan1 = FuelEngine.buildPlan("2026-12-09", checkin, null, null, data);
+  var plan2 = FuelEngine.buildPlan("2026-12-09", checkin, null, null, data);
+  return JSON.stringify(plan1) === JSON.stringify(plan2) ? [] : ["two runs of the same inputs produced different plans"];
+});
+
+// The top-up should vary day to day, not always pick the same fast-carb food.
+runCustomTest("Rotation - the top-up food differs on two hard-run days in a row", function () {
+  var checkin = { workDay: true, run: "hard", runLength: "30-60", strength: "light", start: "18:30", eveningOrder: "snack-first", feelings: [], jointPain: 0, period: false, savedAt: "05:30" };
+  var day1 = FuelEngine.buildPlan("2026-12-09", checkin, null, null, Object.assign({}, baseData, { recentPlans: [] }));
+  var day2 = FuelEngine.buildPlan("2026-12-10", checkin, null, null, Object.assign({}, baseData, { recentPlans: [{ date: "2026-12-09", plan: day1 }] }));
+  var t1 = day1.slots.filter(function (s) { return s.slot === "top-up"; })[0];
+  var t2 = day2.slots.filter(function (s) { return s.slot === "top-up"; })[0];
+  if (!t1 || !t2) return ["missing top-up slot on one of the two days"];
+  if (JSON.stringify(t1.foodIds) === JSON.stringify(t2.foodIds)) {
+    return ["top-up repeated the same food two hard-run days in a row: " + JSON.stringify(t1.foodIds)];
+  }
+  return [];
+});
+
+// ---- Two fake fortnights (D15 rotation + D17 seasons + R12, over real days) ----
+var WEEKDAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+function weekdayAbbrev(dateISO) {
+  return WEEKDAY_NAMES[new Date(dateISO + "T00:00:00Z").getUTCDay()];
+}
+var DEFAULT_RUN_LENGTH = { none: null, easy: "30-60", hard: "30-60", long: "over-75" };
+function effectiveDayFor(dateISO, week) {
+  var tmpl = week[weekdayAbbrev(dateISO)];
+  return { workDay: tmpl.workDay, run: tmpl.run, strength: tmpl.strength, start: tmpl.start, eveningOrder: tmpl.eveningOrder };
+}
+function checkinFor(dateISO, week) {
+  var day = effectiveDayFor(dateISO, week);
+  return {
+    workDay: day.workDay, run: day.run, runLength: DEFAULT_RUN_LENGTH[day.run],
+    strength: day.strength, start: day.start, eveningOrder: day.eveningOrder,
+    feelings: [], jointPain: 0, period: false, savedAt: "05:30"
+  };
+}
+
+function buildFortnight(startDate, label, week) {
+  console.log("=== Fortnight: " + label + " (starting " + startDate + ") ===");
+  var fails = [];
+  var days = [];
+  var recentPlans = [];
+  for (var i = 0; i < 14; i++) {
+    var date = addDaysISO(startDate, i);
+    var checkin = checkinFor(date, week);
+    var tomorrowEffectiveDay = effectiveDayFor(addDaysISO(date, 1), week);
+    var data = {
+      foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca",
+      tomorrowEffectiveDay: tomorrowEffectiveDay, recentPlans: recentPlans.slice(-6)
+    };
+    var plan = FuelEngine.buildPlan(date, checkin, null, null, data);
+    days.push({ date: date, weekday: weekdayAbbrev(date), checkin: checkin, plan: plan });
+    recentPlans.push({ date: date, plan: plan });
+
+    console.log("--- " + date + " (" + weekdayAbbrev(date) + ") run=" + checkin.run + " strength=" + checkin.strength + " start=" + checkin.start + " ---");
+    plan.slots.forEach(function (s) {
+      console.log("  " + s.time + " " + s.slot + (s.tookOver ? " (took over " + s.tookOver + ")" : "") +
+        " | " + s.items.map(function (it) { return it.name; }).join(" + ") +
+        " | why: " + s.whyRuleId + (s.pairingTip ? " | tip: " + s.pairingTip : "") + (s.seasonNote ? " | " + s.seasonNote : ""));
+    });
+    if (plan.r5AddOn) console.log("  R5 add-on " + plan.r5AddOn.time + ": " + plan.r5AddOn.items.map(function (it) { return it.name; }).join(" + "));
+    if (plan.skipped.length) console.log("  skipped: " + JSON.stringify(plan.skipped));
+
+    if (plan.usedFallback.length > 0) {
+      fails.push(date + ": used the fallback (" + JSON.stringify(plan.usedFallback) + ")");
+    }
+
+    var mealIdsToday = plan.slots.map(function (s) { return s.mealId; }).filter(Boolean);
+    mealIdsToday.forEach(function (mid, idx) {
+      if (mealIdsToday.indexOf(mid) !== idx) fails.push(date + ": meal " + mid + " appears twice in one day");
+    });
+
+    if (i > 0) {
+      var prevPlan = days[i - 1].plan;
+      plan.slots.forEach(function (s) {
+        var sid = s.kind ? ("snack:" + s.kind) : s.slot;
+        var prevSlot = prevPlan.slots.filter(function (ps) { return (ps.kind ? ("snack:" + ps.kind) : ps.slot) === sid; })[0];
+        if (!prevSlot) return;
+        var key = s.mealId ? ("meal:" + s.mealId) : "foods:" + (s.foodIds || []).filter(function (f) { return f !== "water" && f !== "water-electrolyte"; }).sort().join("+");
+        var prevKey = prevSlot.mealId ? ("meal:" + prevSlot.mealId) : "foods:" + (prevSlot.foodIds || []).filter(function (f) { return f !== "water" && f !== "water-electrolyte"; }).sort().join("+");
+        if (key === prevKey) fails.push(date + " " + s.slot + ": repeats yesterday's item (" + key + ")");
+      });
+    }
+
+    if (weekdayAbbrev(date) === "fri") {
+      var tonightSlot = plan.slots.filter(function (s) { return s.slot === "recovery"; })[0] || plan.slots.filter(function (s) { return s.slot === "dinner"; })[0];
+      if (tonightSlot) {
+        var t = tagsForSlot(tonightSlot);
+        if (t.indexOf("high-fiber") !== -1) fails.push(date + ": Friday's recovery/dinner meal is high-fiber");
+        var isGentle = t.indexOf("high-fiber") === -1 && t.indexOf("high-fat") === -1 && t.indexOf("spicy") === -1;
+        if (!isGentle) fails.push(date + ": Friday's recovery/dinner meal is not gut-gentle");
+      }
+    }
+  }
+
+  function distinctItems(slotType) {
+    var keys = {};
+    days.forEach(function (d) {
+      var s = d.plan.slots.filter(function (x) { return x.slot === slotType; })[0];
+      if (s) keys[s.mealId || JSON.stringify(s.foodIds)] = true;
+    });
+    return Object.keys(keys).length;
+  }
+  [[0, 7, "week 1"], [7, 14, "week 2"]].forEach(function (w) {
+    var weekDays = days.slice(w[0], w[1]);
+    var lunchKeys = {}, breakfastKeys = {};
+    weekDays.forEach(function (d) {
+      var l = d.plan.slots.filter(function (s) { return s.slot === "lunch"; })[0];
+      var b = d.plan.slots.filter(function (s) { return s.slot === "breakfast"; })[0];
+      if (l) lunchKeys[l.mealId || JSON.stringify(l.foodIds)] = true;
+      if (b) breakfastKeys[b.mealId || JSON.stringify(b.foodIds)] = true;
+    });
+    if (Object.keys(lunchKeys).length < 3) fails.push(w[2] + ": fewer than 3 distinct lunches (" + Object.keys(lunchKeys).length + ")");
+    if (Object.keys(breakfastKeys).length < 4) fails.push(w[2] + ": fewer than 4 distinct breakfasts (" + Object.keys(breakfastKeys).length + ")");
+  });
+
+  console.log("");
+  return fails;
+}
+
+var week = require("../data/week.json");
+runCustomTest("Fortnight - Dec 14 2026 (winter)", function () { return buildFortnight("2026-12-14", "Dec 14 2026", week); });
+runCustomTest("Fortnight - Jul 12 2027 (summer)", function () { return buildFortnight("2027-07-12", "Jul 12 2027", week); });
+
 // ---- Sweep test (section 4 properties, run over many combinations) ----
+function addDaysISO(dateISO, delta) {
+  var d = new Date(dateISO + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
 function runSweep() {
   var runs = ["none", "easy", "hard", "long"];
   var lengthsByRun = {
@@ -636,13 +888,30 @@ function runSweep() {
     var savedAt = savedAts[Math.floor(n / 11) % savedAts.length];
     var month = months[Math.floor(n / 13) % months.length];
     var date = monthDates[month];
+    var workDay = Math.floor(n / 17) % 2 === 0;
 
     var checkin = {
-      workDay: true, run: run, runLength: runLength, strength: strength, start: start,
+      workDay: workDay, run: run, runLength: runLength, strength: strength, start: start,
       eveningOrder: eveningOrder, feelings: feelings, jointPain: 0, period: period, savedAt: savedAt
     };
     var def = { date: date, checkin: checkin, dislikedFoods: [] };
-    var data = { foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null };
+
+    // Every other iteration, give rotation some real recent history to work
+    // with: the same checkin pattern built for the 3 days before `date`.
+    var recentPlans = [];
+    if (n % 2 === 0) {
+      for (var rd = 1; rd <= 3; rd++) {
+        var rDate = addDaysISO(date, -rd);
+        var rPlan;
+        try {
+          rPlan = FuelEngine.buildPlan(rDate, checkin, null, null, {
+            foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null, recentPlans: []
+          });
+        } catch (e) { continue; }
+        recentPlans.push({ date: rDate, plan: rPlan });
+      }
+    }
+    var data = { foods: foods, meals: meals, rules: rules, dislikedFoods: [], region: "ca", tomorrowEffectiveDay: null, recentPlans: recentPlans };
 
     var plan;
     try {
@@ -654,6 +923,9 @@ function runSweep() {
     sweepCount++;
     var fails = checkGenericProperties(plan, def);
     if (plan.usedFallback.length > 0) fails.push("fallback used: " + JSON.stringify(plan.usedFallback));
+    if ((run === "none" || period) && plan.slots.filter(function (s) { return tagsForSlot(s).indexOf("iron-strong") !== -1; }).length > 2) {
+      fails.push("more than two iron-strong slots on a run-none-or-period day");
+    }
     if (fails.length) sweepFails.push("n=" + n + " checkin=" + JSON.stringify(checkin) + ":\n    " + fails.join("\n    "));
   }
 

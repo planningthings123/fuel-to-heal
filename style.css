@@ -156,6 +156,12 @@ input[type="time"] {
   color: #6b6a63;
 }
 
+.plan-slot-tip {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: #8a897f;
+}
+
 .plan-r5-addon {
   font-size: 0.85rem;
   color: #6b6a63;

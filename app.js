@@ -544,14 +544,15 @@ var SLOT_LABELS = {
 
 // ---- Plan data and building (Day 8) ----
 
-function loadPlanData() {
+function loadPlanData(dateISO) {
   return Promise.all([
     fetch("./data/foods.json").then(function (r) { return r.json(); }),
     fetch("./data/meals.json").then(function (r) { return r.json(); }),
     fetch("./data/rules.json").then(function (r) { return r.json(); }),
     FuelDB.getSetting("dislikedFoods"),
     FuelDB.getSetting("region"),
-    computeTomorrowEffectiveDay()
+    computeTomorrowEffectiveDay(),
+    FuelDB.getRecentDayRecords(dateISO, 6)
   ]).then(function (results) {
     return {
       foods: results[0],
@@ -559,13 +560,14 @@ function loadPlanData() {
       rules: results[2],
       dislikedFoods: results[3] || [],
       region: results[4] || "ca",
-      tomorrowEffectiveDay: results[5]
+      tomorrowEffectiveDay: results[5],
+      recentPlans: results[6]
     };
   });
 }
 
 function buildAndSavePlanForToday(todayISO, checkin) {
-  return loadPlanData().then(function (data) {
+  return loadPlanData(todayISO).then(function (data) {
     var plan = FuelEngine.buildPlan(todayISO, checkin, null, null, data);
     return FuelDB.savePlan(todayISO, plan).then(function () { return plan; });
   });
@@ -669,6 +671,27 @@ function renderPlanSlots(plan, ruleMeta) {
       var whyText = ruleMeta && ruleMeta[s.whyRuleId] && ruleMeta[s.whyRuleId].why;
       whyP.textContent = "Why: " + (whyText || s.whyRuleId);
       li.appendChild(whyP);
+    }
+
+    if (s.pairingTip) {
+      var tipP = document.createElement("p");
+      tipP.className = "plan-slot-tip";
+      tipP.textContent = "Tip: " + s.pairingTip;
+      li.appendChild(tipP);
+    }
+
+    if (s.seasonNote) {
+      var seasonP = document.createElement("p");
+      seasonP.className = "plan-slot-tip";
+      seasonP.textContent = s.seasonNote;
+      li.appendChild(seasonP);
+    }
+
+    if (s.isIronMeal) {
+      var coffeeP = document.createElement("p");
+      coffeeP.className = "plan-slot-tip";
+      coffeeP.textContent = "Tip: Coffee or tea fits best at least 1 hour before this meal, not with it or in the hour after.";
+      li.appendChild(coffeeP);
     }
 
     ul.appendChild(li);
