@@ -66,6 +66,7 @@ manifest.json         install info and icon
 service-worker.js     offline caching and APP_VERSION
 tests.html            runs the test days with fake data; shows pass/fail (not linked from the app)
 tests/answer-key.md   the test days and properties tests.html checks against
+tests/plan-cases.js   the test-day definitions and G1-G12 checks; shared by tests/plan-check.js and tests.html
 data/foods.json       foods and drinks with tags, portions, seasons, sources
 data/meals.json       ~20 meal templates with pairing tips
 data/rules.json       safety checks and rules, each with a group

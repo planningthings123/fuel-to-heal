@@ -1,0 +1,84 @@
+/* Styling for tests.html only. Not part of the app; not cached by the
+   service worker. Plain and functional, not phone-first. */
+body {
+  font-family: -apple-system, system-ui, sans-serif;
+  margin: 0;
+  padding: 1.5rem;
+  background: #fafaf7;
+  color: #2a2a26;
+  max-width: 900px;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin-bottom: 0.25rem;
+}
+
+h1.tests-pass { color: #1f7a3d; }
+h1.tests-fail { color: #b3261e; }
+
+h2 {
+  font-size: 1.1rem;
+  margin-top: 2rem;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 0.25rem;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin-bottom: 0.4rem;
+}
+
+.tests-section {
+  margin: 1rem 0;
+}
+
+.tests-empty {
+  color: #6b6a63;
+  font-style: italic;
+}
+
+ul.tests-list {
+  list-style: none;
+  padding: 0;
+}
+
+.tests-item {
+  margin-bottom: 0.3rem;
+}
+
+.tests-item-pass summary { color: #1f7a3d; }
+.tests-item-fail summary { color: #b3261e; }
+
+details summary {
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.tests-item-body {
+  padding: 0.3rem 0 0.3rem 1.2rem;
+}
+
+.tests-line {
+  font-family: monospace;
+  font-size: 0.8rem;
+  margin: 0.1rem 0;
+  color: #444;
+}
+
+.tests-fail-line {
+  font-family: monospace;
+  font-size: 0.8rem;
+  margin: 0.1rem 0;
+  color: #b3261e;
+}
+
+.tests-raw-log {
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  background: #f0efe9;
+  padding: 0.75rem;
+  max-height: 400px;
+  overflow: auto;
+}
